@@ -1,6 +1,6 @@
 format = 4
 id = "github.com/PuceLi/NoteBot"
-version = "1.2.3"
+version = "1.2.4"
 
 [info]
 name = "NoteBot"
