@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.2.4] - 2026-12-03
 
 - Adapted to LeviLamina v26.60.12
-- Add 'utility' to info.tags
+- LIP: Add `utility` to info.tags
 
 ## [1.2.3] - 2026-11-21
 
