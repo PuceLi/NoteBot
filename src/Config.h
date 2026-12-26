@@ -11,7 +11,7 @@ namespace notebot {
 struct GeneralConfig {
     std::string songFolder = "songs";
     bool autoScan = false;
-    int scanRadius = 32;
+    int scanRadius = 6;
 };
 
 struct ColorConfig {
@@ -33,7 +33,7 @@ struct KeybindsConfig {
 };
 
 struct NoteBotConfig {
-    int version = 18;
+    int version = 19;
 
     enum class NotebotMode {
         Manual = 0,
@@ -72,7 +72,6 @@ struct NoteBotConfig {
     bool autoRotate = true;
     bool autoPlay = false;
     bool transposeOutOfRange = true;
-    bool ignoreDistanceLimit = false;
     bool swingArm = true;
     bool debugBlockEvents = false;
 

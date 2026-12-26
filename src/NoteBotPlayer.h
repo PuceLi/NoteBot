@@ -65,7 +65,7 @@ public:
 
     void scanAndMapNoteBlocks(class BlockSource& blockSource, const BlockPos& playerPos,
                               const Vec3& eyePos, int radius);
-    void requestScanNearbyNoteBlocks(int radius = 32) noexcept { mPendingScanRadius.store(radius, std::memory_order_release); }
+    void requestScanNearbyNoteBlocks(int radius = 6) noexcept { mPendingScanRadius.store(radius, std::memory_order_release); }
 
 private:
     struct TuneTarget {
@@ -96,7 +96,6 @@ private:
     bool                mIsPlaying   = false;
     bool                mPreviewMode = false;
     bool                mAppliedTransposeOutOfRange = true;
-    bool                mAppliedIgnoreDistanceLimit = false;
     int                 mCurrentTick = 0;
     PlaybackClock       mPlaybackClock;
     std::chrono::steady_clock::time_point mNextReadyScanTime{};

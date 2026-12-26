@@ -257,9 +257,6 @@ void NotebotUi::drawModule() {
                 const auto polyphonic = translate("notebot.ui.polyphonic");
                 const auto polyphonicTip = translate("notebot.ui.polyphonic_tip");
                 changed |= boolRow(polyphonic.c_str(),polyphonicTip.c_str(),settings.polyphonic,defaults.polyphonic,width);
-                const auto ignoreDistance = translate("notebot.ui.ignore_distance_limit");
-                const auto ignoreDistanceTip = translate("notebot.ui.ignore_distance_limit_tip");
-                changed |= boolRow(ignoreDistance.c_str(),ignoreDistanceTip.c_str(),settings.ignoreDistanceLimit,defaults.ignoreDistanceLimit,width);
                 const auto autoRotate = translate("notebot.ui.auto_rotate");
                 const auto autoRotateTip = translate("notebot.ui.auto_rotate_tip");
                 changed |= boolRow(autoRotate.c_str(),autoRotateTip.c_str(),settings.autoRotate,defaults.autoRotate,width);

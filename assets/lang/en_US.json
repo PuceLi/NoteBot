@@ -47,8 +47,6 @@
   "notebot.ui.playing_mode": "Playing Mode",
   "notebot.ui.playing_mode_tip": "How notes on the same song tick are played",
   "notebot.ui.polyphonic_tip": "Whether or not to allow multiple notes at the same time",
-  "notebot.ui.ignore_distance_limit": "Ignore Distance Limit",
-  "notebot.ui.ignore_distance_limit_tip": "Allows scanning for Note Blocks within a 32-block radius; actual interaction remains subject to server-side restrictions",
   "notebot.ui.auto_rotate": "Auto Rotate",
   "notebot.ui.auto_rotate_tip": "Should client look at note block when it wants to hit it",
   "notebot.ui.auto_play": "Auto Play",
