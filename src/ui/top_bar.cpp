@@ -8,18 +8,17 @@
 
 namespace meteor {
 void drawTopBar(int& selectedTab) {
-    struct Tab { const char* key; const char* label; };
-    static constexpr std::array<Tab, 3> tabs{{
-        {"notebot.ui.tab.notebot", "NoteBot"},
-        {"notebot.ui.render", "Render"},
-        {"notebot.ui.tab.settings", "Mod Settings"}
+    static constexpr std::array<const char*, 3> tabs{{
+        "notebot.ui.tab.notebot",
+        "notebot.ui.render",
+        "notebot.ui.tab.settings"
     }};
     const float padding = theme::px(6);
     std::array<std::string, tabs.size()> labels;
     std::array<float, tabs.size()> widths;
     float totalWidth = 0;
     for (size_t i = 0; i < tabs.size(); ++i) {
-        labels[i] = notebot::ui::translate(tabs[i].key, tabs[i].label);
+        labels[i] = notebot::ui::translate(tabs[i]);
         widths[i] = ImGui::CalcTextSize(labels[i].c_str()).x + padding * 2;
         totalWidth += widths[i];
     }

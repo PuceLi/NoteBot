@@ -69,7 +69,7 @@ struct Note {
     int8_t     noteLevel;
     bool       customInstrument;
     uint8_t    sourceInstrumentId;
-    // Preview-only metadata; world note-block matching ignores layer and pan.
+    // The source layer is also used for whole-layer pitch shifts.
     int        sourceLayer = 0;
     float      previewPan = 0.0f; // -1 = left, +1 = right
 
@@ -94,6 +94,23 @@ struct Song {
         if (!notesMap.empty()) { lastTick = notesMap.rbegin()->first; }
         finishedLoading = true;
     }
+};
+
+enum class PitchMode { Off, FoldNotes, ShiftOctaves, ShiftSemitones };
+
+struct PitchConversion {
+    PitchMode mode = PitchMode::FoldNotes;
+    bool foldRemaining = false;
+
+    bool operator==(const PitchConversion&) const = default;
+};
+
+struct PlaybackPitches {
+    PitchConversion conversion;
+    std::unordered_map<int, int> layerOffsets;
+
+    PlaybackPitches(const Song& song, PitchConversion conversion);
+    int pitchFor(const Note& note) const;
 };
 
 } // namespace notebot

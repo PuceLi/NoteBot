@@ -46,8 +46,7 @@ std::optional<Song> NBSDecoder::decode(const std::filesystem::path& filePath) {
 NBSDecoder::DecodeResult NBSDecoder::decodeWithError(const std::filesystem::path& filePath, bool preview) {
     std::ifstream file(filePath, std::ios::binary);
     if (!file.is_open()) {
-        return {std::nullopt, ui::translate("notebot.decoder.file_open",
-            "Could not open the file (check that it exists and is not in use)")};
+        return {std::nullopt, ui::translate("notebot.decoder.file_open")};
     }
 
     try {
@@ -59,13 +58,11 @@ NBSDecoder::DecodeResult NBSDecoder::decodeWithError(const std::filesystem::path
         if (length == 0) {
             nbsVersion = readByte(file);
             if (nbsVersion < 1 || nbsVersion > 6) {
-                return {std::nullopt, ui::format("notebot.decoder.unsupported_version",
-                    "Unsupported NBS version {0} (supported versions: 1-6)", nbsVersion)};
+                return {std::nullopt, ui::format("notebot.decoder.unsupported_version", nbsVersion)};
             }
             firstCustomInstrument = readByte(file);
             if (firstCustomInstrument > 20) {
-                return {std::nullopt, ui::format("notebot.decoder.invalid_custom_id",
-                    "Invalid first custom instrument ID {0}", firstCustomInstrument)};
+                return {std::nullopt, ui::format("notebot.decoder.invalid_custom_id", firstCustomInstrument)};
             }
             if (nbsVersion >= 3) { readShort(file); }
         }
@@ -82,8 +79,7 @@ NBSDecoder::DecodeResult NBSDecoder::decodeWithError(const std::filesystem::path
 
         const float speed = readShort(file) / 100.0f;
         if (speed <= 0.0f) {
-            return {std::nullopt, ui::translate("notebot.decoder.invalid_speed",
-                "Invalid song speed (the tempo value is zero)")};
+            return {std::nullopt, ui::translate("notebot.decoder.invalid_speed")};
         }
         readByte(file);
         readByte(file);
@@ -110,8 +106,7 @@ NBSDecoder::DecodeResult NBSDecoder::decodeWithError(const std::filesystem::path
             const double roundedTick = std::round(static_cast<double>(tick) * 20.0 / speed);
             if (!std::isfinite(roundedTick) || roundedTick < std::numeric_limits<int>::min() ||
                 roundedTick > std::numeric_limits<int>::max()) {
-                return {std::nullopt, ui::format("notebot.decoder.timing_out_of_range",
-                    "Song timing is out of range near tick {0}", tick)};
+                return {std::nullopt, ui::format("notebot.decoder.timing_out_of_range", tick)};
             }
 
             int layer = -1;
@@ -129,7 +124,6 @@ NBSDecoder::DecodeResult NBSDecoder::decodeWithError(const std::filesystem::path
 
                 if (key > 87) {
                     return {std::nullopt, ui::format("notebot.decoder.invalid_note_key",
-                        "Invalid note key {0} at tick {1} (valid NBS keys are 0-87)",
                         key, static_cast<int>(roundedTick))};
                 }
 
@@ -217,21 +211,19 @@ NBSDecoder::DecodeResult NBSDecoder::decodeWithError(const std::filesystem::path
         }
         std::string error = exception.what();
         if (position != std::streampos(-1)) {
-            error = ui::format("notebot.decoder.exception_at_byte", "{0} at byte {1}",
+            error = ui::format("notebot.decoder.exception_at_byte",
                 error, static_cast<std::streamoff>(position));
         }
         return {std::nullopt, std::move(error)};
     } catch (...) {
-        return {std::nullopt, ui::translate("notebot.decoder.unknown_error",
-            "Unknown error while reading the NBS file")};
+        return {std::nullopt, ui::translate("notebot.decoder.unknown_error")};
     }
 }
 
 uint8_t NBSDecoder::readByte(std::ifstream& stream) {
     const int value = stream.get();
     if (value == std::char_traits<char>::eof()) {
-        throw std::runtime_error(ui::translate("notebot.decoder.unexpected_end",
-            "Unexpected end of NBS file"));
+        throw std::runtime_error(ui::translate("notebot.decoder.unexpected_end"));
     }
     return static_cast<uint8_t>(value);
 }
@@ -254,23 +246,20 @@ std::string NBSDecoder::readString(std::ifstream& stream) {
     const int32_t length = readInt(stream);
     constexpr int32_t maxStringLength = 1024 * 1024;
     if (length < 0 || length > maxStringLength) {
-        throw std::runtime_error(ui::translate("notebot.decoder.invalid_string_length",
-            "Invalid NBS string length"));
+        throw std::runtime_error(ui::translate("notebot.decoder.invalid_string_length"));
     }
 
     const auto start = stream.tellg();
     stream.seekg(0, std::ios::end);
     const auto end = stream.tellg();
     if (start == std::streampos(-1) || end == std::streampos(-1) || end - start < length) {
-        throw std::runtime_error(ui::translate("notebot.decoder.truncated_string",
-            "Truncated NBS string"));
+        throw std::runtime_error(ui::translate("notebot.decoder.truncated_string"));
     }
     stream.seekg(start);
 
     std::string result(static_cast<size_t>(length), '\0');
     if (length > 0 && !stream.read(result.data(), length)) {
-        throw std::runtime_error(ui::translate("notebot.decoder.read_string",
-            "Could not read NBS string"));
+        throw std::runtime_error(ui::translate("notebot.decoder.read_string"));
     }
     result = normalizeTextEncoding(std::move(result));
     std::replace(result.begin(), result.end(), '\r', ' ');

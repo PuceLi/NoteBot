@@ -65,7 +65,7 @@ public:
 
     void scanAndMapNoteBlocks(class BlockSource& blockSource, const BlockPos& playerPos,
                               const Vec3& eyePos, int radius);
-    void requestScanNearbyNoteBlocks(int radius = 32) noexcept { mPendingScanRadius.store(radius, std::memory_order_release); }
+    void requestScanNearbyNoteBlocks(int radius = 6) noexcept { mPendingScanRadius.store(radius, std::memory_order_release); }
 
 private:
     struct TuneTarget {
@@ -87,6 +87,7 @@ private:
     };
 
     std::optional<Song> mSong;
+    std::optional<PlaybackPitches> mPreviewPitches;
     std::vector<uint64> mPreviewSoundHandles;
     std::mutex mPendingSongMutex;
     std::optional<PendingSong> mPendingSong;
@@ -95,13 +96,15 @@ private:
     DisplayState mPublishedDisplay;
     bool                mIsPlaying   = false;
     bool                mPreviewMode = false;
-    bool                mAppliedTransposeOutOfRange = true;
+    PitchConversion     mAppliedPitchConversion;
     int                 mCurrentTick = 0;
+    size_t              mNextChordNote = 0;
     PlaybackClock       mPlaybackClock;
     std::chrono::steady_clock::time_point mNextReadyScanTime{};
     std::chrono::steady_clock::time_point mNextPitchRefreshTime{};
     bool mAutoRefreshNearby = false;
     std::vector<NoteBlockManager::NoteMapping> mTickMappings;
+    std::vector<Note> mPreviewChord;
     NoteBotConfig&      mConfig;
     NoteBlockManager    mNoteBlockManager;
     std::atomic<int>    mPendingScanRadius{-1};

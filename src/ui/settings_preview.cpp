@@ -10,9 +10,7 @@
 
 namespace meteor {
 namespace {
-std::string text(const char* english, const char*) {
-    return notebot::ui::translate(std::string("preview.") + english, english);
-}
+using notebot::ui::translate;
 std::string keybindLabel(std::string_view keybind) {
     static constexpr std::array<std::pair<std::string_view, std::string_view>, 8> keyNames{{
         {"None", "notebot.ui.key_unbound"},
@@ -25,7 +23,7 @@ std::string keybindLabel(std::string_view keybind) {
         {"End", "notebot.ui.key_end"}
     }};
     for (const auto& [name, key] : keyNames)
-        if (keybind == name) return notebot::ui::translate(key, name);
+        if (keybind == name) return notebot::ui::translate(key);
     return std::string(keybind);
 }
 
@@ -33,8 +31,8 @@ std::uintptr_t previewResetIcon = 0;
 using widgets::section;
 using widgets::separator;
 
-bool action(const char* english, const char* chinese, float width = 0) {
-    return widgets::button(text(english, chinese).c_str(), width);
+bool action(const char* key, float width = 0) {
+    return widgets::button(translate(key).c_str(), width);
 }
 struct Row {
     ImVec2 origin;
@@ -53,45 +51,29 @@ Row beginRow(const std::string& label) {
 }
 bool finishRow(const Row& row) {
     ImGui::SetCursorPos(ImVec2(row.origin.x + row.width - theme::px(30), row.origin.y));
-    const bool reset = widgets::iconButton("##reset", previewResetIcon, 0, text("Reset", "重置").c_str());
+    const bool reset = widgets::iconButton("##reset", previewResetIcon, 0, translate("preview.Reset").c_str());
     const float usedHeight = ImGui::GetCursorPosY() - row.origin.y;
     ImGui::Dummy(ImVec2(0, std::max(0.f, theme::px(33) - usedHeight)));
     return reset;
 }
-void toggle(const char* english, bool& value, bool initial) {
-    ImGui::PushID(english);
-    const auto row = beginRow(text(english, english));
+void toggle(const char* key, bool& value, bool initial) {
+    ImGui::PushID(key);
+    const auto row = beginRow(translate(key));
     widgets::checkbox("##value", value);
     if (finishRow(row)) value = initial;
     ImGui::PopID();
 }
-void color(const char* english, notebot::UiAppearance& appearance, notebot::UiColor key) {
-    ImGui::PushID(static_cast<int>(key));
-    const auto row = beginRow(text(english, english));
-    auto& value = appearance.color(key);
-    auto& rainbow = appearance.rainbowColors[static_cast<size_t>(key)];
-    const auto p = ImGui::GetCursorScreenPos();
-    const float size = theme::px(32);
-    ImGui::InvisibleButton("##color", ImVec2(size, size));
-    const bool swatchClicked = widgets::clicked();
-    ImGui::RenderColorRectWithAlphaCheckerboard(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size, p.y + size),
-        ImGui::ColorConvertFloat4ToU32(theme::rgba(appearance, key)), 1.f, theme::px(8), ImVec2(0, 0));
-    ImGui::SameLine(0, widgets::gap());
-    if (action("Edit", "编辑", theme::px(46)) || swatchClicked) ImGui::OpenPopup("##picker");
-    if (ImGui::BeginPopup("##picker", ImGuiWindowFlags_NoScrollbar)) {
-        ImGui::SetNextItemWidth(theme::px(220));
-        ImGui::ColorPicker4("##rgba", value.data(), ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
-        widgets::checkbox("##rainbow", rainbow);
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(notebot::ui::translate("notebot.ui.rainbow", "Rainbow:").c_str());
-        ImGui::EndPopup();
-    }
-    if (finishRow(row)) { value = notebot::UiAppearance{}.color(key); rainbow = false; }
+void color(const char* key, notebot::UiAppearance& appearance, notebot::UiColor colorKey) {
+    ImGui::PushID(static_cast<int>(colorKey));
+    const auto row = beginRow(translate(key));
+    auto& value = appearance.color(colorKey);
+    auto& rainbow = appearance.rainbowColors[static_cast<size_t>(colorKey)];
+    widgets::colorEditor(value, rainbow, theme::rgba(appearance, colorKey));
+    if (finishRow(row)) { value = notebot::UiAppearance{}.color(colorKey); rainbow = false; }
     ImGui::PopID();
 }
-bool group(const char* english, const char* chinese) {
-    return section(english, text(english, chinese));
+bool group(const char* key) {
+    return section(key, translate(key));
 }
 }
 
@@ -116,7 +98,7 @@ void NotebotUi::drawModSettings() {
     const float maxHeight = theme::windowHeightLimit();
     ImGui::SetNextWindowSize(ImVec2(std::min(theme::px(700), viewport->Size.x - 16), std::min(theme::px(620), maxHeight)), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(theme::px(620), viewport->Size.x - 16), headerHeight), ImVec2(FLT_MAX, FLT_MAX));
-    const auto title = notebot::ui::translate("notebot.ui.tab.settings", "Mod Settings");
+    const auto title = notebot::ui::translate("notebot.ui.tab.settings");
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
@@ -142,14 +124,14 @@ void NotebotUi::drawModSettings() {
             const float pageWidth = std::max(1.f, (ImGui::GetContentRegionAvail().x - theme::px(8) - widgets::gap() * 2) / 3);
             const int previousPage = selectedSettingsPage_;
             ImGui::BeginDisabled(dataTransferBusy);
-            if (widgets::button(text("UI Settings", "UI 设置").c_str(), pageWidth, selectedSettingsPage_ == 0))
+            if (widgets::button(translate("preview.UI Settings").c_str(), pageWidth, selectedSettingsPage_ == 0))
                 selectedSettingsPage_ = 0;
             ImGui::SameLine(0, widgets::gap());
-            if (widgets::button(notebot::ui::translate("notebot.ui.bind", "Keybindings").c_str(), pageWidth,
+            if (widgets::button(notebot::ui::translate("notebot.ui.bind").c_str(), pageWidth,
                 selectedSettingsPage_ == 2))
                 selectedSettingsPage_ = 2;
             ImGui::SameLine(0, widgets::gap());
-            if (widgets::button(notebot::ui::translate("notebot.ui.tab.data", "Mod Data").c_str(), pageWidth,
+            if (widgets::button(notebot::ui::translate("notebot.ui.tab.data").c_str(), pageWidth,
                 selectedSettingsPage_ == 1))
                 selectedSettingsPage_ = 1;
             ImGui::EndDisabled();
@@ -162,31 +144,30 @@ void NotebotUi::drawModSettings() {
                 using enum notebot::UiColor;
                 const float toolbarWidth = ImGui::GetContentRegionAvail().x;
                 const float iconsWidth = (theme::px(30) + widgets::gap()) * 2;
-                const float resetColorsWidth = ImGui::CalcTextSize(text("Reset Colors", "重置颜色").c_str()).x + widgets::padding() * 2;
-                const float resetLayoutWidth = ImGui::CalcTextSize(text("Reset Layout", "重置布局").c_str()).x + widgets::padding() * 2;
+                const float resetColorsWidth = ImGui::CalcTextSize(translate("preview.Reset Colors").c_str()).x + widgets::padding() * 2;
+                const float resetLayoutWidth = ImGui::CalcTextSize(translate("preview.Reset Layout").c_str()).x + widgets::padding() * 2;
                 const bool wrapButtons = resetLayoutWidth + resetColorsWidth + iconsWidth + widgets::gap() > ImGui::GetContentRegionAvail().x;
-                if (action("Reset Layout", "重置布局", wrapButtons ? toolbarWidth :
+                if (action("preview.Reset Layout", wrapButtons ? toolbarWidth :
                     std::max(1.f, ImGui::GetContentRegionAvail().x - iconsWidth - resetColorsWidth - widgets::gap())))
                     resetLayoutRequested_ = true;
                 if (!wrapButtons) ImGui::SameLine();
-                if (action("Reset Colors", "重置颜色", wrapButtons ? std::max(1.f, toolbarWidth - iconsWidth) : resetColorsWidth)) {
+                if (action("preview.Reset Colors", wrapButtons ? std::max(1.f, toolbarWidth - iconsWidth) : resetColorsWidth)) {
                     appearance.colors = notebot::UiAppearance{}.colors;
                     appearance.rainbowColors.fill(false);
                 }
                 ImGui::SameLine();
-                if (widgets::iconButton("##copy", copyIcon, 1, text("Copy", "复制").c_str())) {
+                if (widgets::iconButton("##copy", copyIcon, 1, translate("preview.Copy").c_str())) {
                     ImGui::SetClipboardText(notebot::serializeUiAppearance(appearance).c_str());
-                    appearanceStatus = notebot::ui::translate("notebot.ui.appearance_copied", "UI settings copied.");
+                    appearanceStatus = notebot::ui::translate("notebot.ui.appearance_copied");
                     appearanceStatusFailed = false;
                 }
                 ImGui::SameLine();
-                if (widgets::iconButton("##paste", pasteIcon, 2, text("Paste", "粘贴").c_str())) {
+                if (widgets::iconButton("##paste", pasteIcon, 2, translate("preview.Paste").c_str())) {
                     const char* clipboard = ImGui::GetClipboardText();
                     appearanceStatusFailed = !clipboard || !notebot::deserializeUiAppearance(clipboard, appearance);
                     scaleInput_ = appearance.scale;
                     scaleInputEditing_ = false;
-                    appearanceStatus = notebot::ui::translate(appearanceStatusFailed ? "notebot.ui.appearance_invalid" : "notebot.ui.appearance_pasted",
-                        appearanceStatusFailed ? "Clipboard does not contain valid NoteBot UI settings." : "UI settings applied.");
+                    appearanceStatus = notebot::ui::translate(appearanceStatusFailed ? "notebot.ui.appearance_invalid" : "notebot.ui.appearance_pasted");
                 }
                 if (!appearanceStatus.empty()) {
                     ImGui::PushStyleColor(ImGuiCol_Text, appearanceStatusFailed ? ImVec4(1,.4f,.4f,1) : theme::rgba(SecondaryText));
@@ -194,17 +175,17 @@ void NotebotUi::drawModSettings() {
                     ImGui::PopStyleColor();
                 }
                 const notebot::UiAppearance defaults;
-                if (group("General", "常规")) {
+                if (group("preview.General")) {
                     ImGui::PushID("language-row");
-                    const auto languageRow = beginRow(text("Language", "语言"));
-                    const auto automatic = text("Follow Game", "跟随游戏");
+                    const auto languageRow = beginRow(translate("preview.Language"));
+                    const auto automatic = translate("preview.Follow Game");
                     const char* languages[]{automatic.c_str(), "简体中文", "English"};
                     widgets::dropdown("##language", appearance.language, languages, 3, languageRow.controlWidth());
                     if (finishRow(languageRow)) appearance.language = defaults.language;
                     ImGui::PopID();
                     ImGui::PushID("scale-row");
                     if (!scaleInputEditing_) scaleInput_ = appearance.scale;
-                    const auto scaleRow = beginRow(text("Scale", "缩放"));
+                    const auto scaleRow = beginRow(translate("preview.Scale"));
                     ImGui::SetNextItemWidth(theme::px(75));
                     ImGui::InputFloat("##scale-input", &scaleInput_, 0, 0, "%.2f");
                     const bool textActive = ImGui::IsItemActive();
@@ -219,54 +200,53 @@ void NotebotUi::drawModSettings() {
                     if (finishRow(scaleRow)) { appearance.scale = defaults.scale; scaleInputEditing_ = false; }
                     ImGui::PopID();
                     ImGui::PushID("alignment-row");
-                    const auto left=text("Left", "左"), center=text("Center", "中"), right=text("Right", "右");
+                    const auto left=translate("preview.Left"), center=translate("preview.Center"), right=translate("preview.Right");
                     const char* alignments[]{left.c_str(),center.c_str(),right.c_str()};
-                    const auto alignmentRow = beginRow(text("Module Alignment", "模块标题对齐"));
+                    const auto alignmentRow = beginRow(translate("preview.Module Alignment"));
                     widgets::dropdown("##alignment", appearance.titleAlignment, alignments, 3, alignmentRow.controlWidth());
                     if (finishRow(alignmentRow)) appearance.titleAlignment = defaults.titleAlignment;
                     ImGui::PopID();
-                    toggle("Modules Help Text", appearance.helpText, defaults.helpText);
-                    toggle("Hide HUD", appearance.hideHud, defaults.hideHud);
+                    toggle("preview.Modules Help Text", appearance.helpText, defaults.helpText);
+                    toggle("preview.Hide HUD", appearance.hideHud, defaults.hideHud);
                 }
-                if (group("Now Playing", "Now Playing")) {
-                    color("Now Playing Background", appearance, NowPlayingBackground);
-                    color("Now Playing Title", appearance, NowPlayingTitle);
-                    color("Now Playing Time", appearance, NowPlayingTime);
-                    color("Now Playing Progress", appearance, NowPlayingProgress);
-                    color("Now Playing Track", appearance, NowPlayingTrack);
-                    color("Now Playing Outline", appearance, NowPlayingOutline);
+                if (group("preview.Now Playing")) {
+                    color("preview.Now Playing Background", appearance, NowPlayingBackground);
+                    color("preview.Now Playing Title", appearance, NowPlayingTitle);
+                    color("preview.Now Playing Time", appearance, NowPlayingTime);
+                    color("preview.Now Playing Progress", appearance, NowPlayingProgress);
+                    color("preview.Now Playing Track", appearance, NowPlayingTrack);
+                    color("preview.Now Playing Outline", appearance, NowPlayingOutline);
                 }
-                if (group("Colors", "颜色")) {
-                    color("Accent", appearance, Accent); color("Checkbox", appearance, Checkbox);
+                if (group("preview.Colors")) {
+                    color("preview.Accent", appearance, Accent); color("preview.Checkbox", appearance, Checkbox);
                 }
-                if (group("Text", "文字")) {
-                    color("Text Color", appearance, Text); color("Secondary Text", appearance, SecondaryText);
-                    color("Highlight", appearance, Highlight); color("Title Text", appearance, TitleText);
-                    color("Placeholder", appearance, Placeholder);
+                if (group("preview.Text")) {
+                    color("preview.Text Color", appearance, Text); color("preview.Secondary Text", appearance, SecondaryText);
+                    color("preview.Highlight", appearance, Highlight); color("preview.Title Text", appearance, TitleText);
+                    color("preview.Placeholder", appearance, Placeholder);
                 }
-                if (group("Background", "背景")) {
-                    color("Background Normal", appearance, BackgroundNormal);
-                    color("Background Hovered", appearance, BackgroundHovered);
-                    color("Background Pressed", appearance, BackgroundPressed);
-                    color("Active Module", appearance, ActiveTab);
+                if (group("preview.Background")) {
+                    color("preview.Background Normal", appearance, BackgroundNormal);
+                    color("preview.Background Hovered", appearance, BackgroundHovered);
+                    color("preview.Background Pressed", appearance, BackgroundPressed);
+                    color("preview.Active Module", appearance, ActiveTab);
                 }
-                if (group("Outline", "边框")) {
-                    color("Normal", appearance, OutlineNormal); color("Hovered", appearance, OutlineHovered); color("Pressed", appearance, OutlinePressed);
+                if (group("preview.Outline")) {
+                    color("preview.Normal", appearance, OutlineNormal); color("preview.Hovered", appearance, OutlineHovered); color("preview.Pressed", appearance, OutlinePressed);
                 }
-                if (group("Separator", "分隔线")) {
-                    color("Separator Text", appearance, SeparatorText); color("Separator Line", appearance, SeparatorLine);
+                if (group("preview.Separator")) {
+                    color("preview.Separator Text", appearance, SeparatorText); color("preview.Separator Line", appearance, SeparatorLine);
                 }
-                if (group("Slider Handle", "滑块")) {
-                    color("Normal", appearance, SliderHandle); color("Hovered", appearance, SliderHandleHovered); color("Pressed", appearance, SliderHandlePressed);
+                if (group("preview.Slider Handle")) {
+                    color("preview.Normal", appearance, SliderHandle); color("preview.Hovered", appearance, SliderHandleHovered); color("preview.Pressed", appearance, SliderHandlePressed);
                 }
-                if (group("Slider", "滑条")) { color("Slider Left", appearance, SliderLeft); color("Slider Right", appearance, SliderRight); }
+                if (group("preview.Slider")) { color("preview.Slider Left", appearance, SliderLeft); color("preview.Slider Right", appearance, SliderRight); }
             } else if (selectedSettingsPage_ == 2) {
-                using notebot::ui::translate;
-                if (section("keybindings", translate("notebot.ui.bind", "Keybindings"))) {
-                    const auto bindingRow = [&](const char* key, const char* fallback, BindTarget target,
+                if (section("keybindings", translate("notebot.ui.bind"))) {
+                    const auto bindingRow = [&](const char* key, BindTarget target,
                                                 std::string& value, const char* initial, auto& callback) {
                         ImGui::PushID(key);
-                        const auto row = beginRow(translate(key, fallback));
+                        const auto row = beginRow(translate(key));
                         const auto label = binding_ == target ? std::string("...") : keybindLabel(value);
                         if (widgets::button(label.c_str(), row.controlWidth())) binding_ = target;
                         if (finishRow(row)) {
@@ -276,45 +256,41 @@ void NotebotUi::drawModSettings() {
                         }
                         ImGui::PopID();
                     };
-                    bindingRow("notebot.ui.bind_label", "Open UI:", BindTarget::Interface,
+                    bindingRow("notebot.ui.bind_label", BindTarget::Interface,
                                keybind, "L", actions.bindChanged);
-                    bindingRow("notebot.ui.playback_bind_label", "Play / Pause:", BindTarget::Playback,
+                    bindingRow("notebot.ui.playback_bind_label", BindTarget::Playback,
                                playbackKeybind, "P", actions.playbackBindChanged);
                 }
             } else {
-                using notebot::ui::translate;
                 const float buttonWidth = std::max(1.f, (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2);
-                if (section("config", translate("notebot.data.config", "Configuration"))) {
-                    ImGui::TextWrapped("%s", translate("notebot.data.config.description",
-                        "Back up the entire config folder and ImGui layout to ZIP.").c_str());
+                if (section("config", translate("notebot.data.config"))) {
+                    ImGui::TextWrapped("%s", translate("notebot.data.config.description").c_str());
                     ImGui::BeginDisabled(dataTransferBusy);
-                    if (widgets::button(translate("notebot.data.backup_config", "Back Up Configuration").c_str(), buttonWidth) && actions.backupConfig)
+                    if (widgets::button(translate("notebot.data.backup_config").c_str(), buttonWidth) && actions.backupConfig)
                         actions.backupConfig();
                     ImGui::SameLine();
-                    if (widgets::button(translate("notebot.data.import_config", "Import Configuration").c_str(), buttonWidth) && actions.importConfig)
+                    if (widgets::button(translate("notebot.data.import_config").c_str(), buttonWidth) && actions.importConfig)
                         actions.importConfig();
                     ImGui::EndDisabled();
                 }
                 ImGui::Spacing();
-                if (section("songs", translate("notebot.data.songs", "Songs"))) {
-                    ImGui::TextWrapped("%s", translate("notebot.data.songs.description",
-                        "Back up the entire current songs folder, including subfolders, to ZIP.").c_str());
+                if (section("songs", translate("notebot.data.songs"))) {
+                    ImGui::TextWrapped("%s", translate("notebot.data.songs.description").c_str());
                     ImGui::BeginDisabled(dataTransferBusy);
-                    if (widgets::button(translate("notebot.data.backup_songs", "Back Up Songs Folder").c_str(), buttonWidth) && actions.backupSongs)
+                    if (widgets::button(translate("notebot.data.backup_songs").c_str(), buttonWidth) && actions.backupSongs)
                         actions.backupSongs();
                     ImGui::SameLine();
-                    if (widgets::button(translate("notebot.data.import_songs", "Import Songs Folder").c_str(), buttonWidth) && actions.importSongs)
+                    if (widgets::button(translate("notebot.data.import_songs").c_str(), buttonWidth) && actions.importSongs)
                         actions.importSongs();
                     ImGui::EndDisabled();
                 }
                 ImGui::Spacing();
                 separator();
                 ImGui::BeginDisabled(dataTransferBusy);
-                if (widgets::button(translate("notebot.data.open_backup_folder", "Open Backup Folder").c_str(),
+                if (widgets::button(translate("notebot.data.open_backup_folder").c_str(),
                     ImGui::GetContentRegionAvail().x) && actions.openBackupFolder) actions.openBackupFolder();
                 ImGui::EndDisabled();
-                ImGui::TextWrapped("%s", translate("notebot.data.import.description",
-                    "Import merges files and replaces matching names. Other existing files are kept.").c_str());
+                ImGui::TextWrapped("%s", translate("notebot.data.import.description").c_str());
                 if (!dataTransferStatus.empty()) {
                     separator();
                     ImGui::PushStyleColor(ImGuiCol_Text, dataTransferFailed

@@ -17,6 +17,19 @@
 
 namespace notebot {
 namespace {
+// A nonzero result resumes this chord on the next playback step.
+template <class T, class Play>
+size_t playChord(const std::vector<T>& notes, size_t next, const NoteBotConfig& config, Play play) {
+    if (!config.polyphonic && next != 0) return 0;
+    for (; next < notes.size(); ++next) {
+        if (!play(notes[next])) continue;
+        if (!config.polyphonic) return 0;
+        if (config.playingMode == NoteBotConfig::PlayingMode::Sequential && next + 1 < notes.size())
+            return next + 1;
+    }
+    return 0;
+}
+
 std::string pathToUtf8(const std::filesystem::path& path) {
     const auto value = path.u8string();
     return {reinterpret_cast<const char*>(value.data()), value.size()};
@@ -58,10 +71,8 @@ std::string_view previewSoundName(Instrument instrument) {
 
 std::string instrumentName(int instrument) {
     if (instrument < 0 || instrument >= static_cast<int>(Instrument::Size))
-        return ui::format("notebot.missing.unknown_instrument", "Unrecognized instrument ID {0}", instrument);
-    const auto fallback = SharedTypes::v1_26_20::NoteBlockInstrumentEnum::noteBlockInstrumentToString(
-        static_cast<Instrument>(instrument));
-    auto name = ui::translate("notebot.instrument." + std::to_string(instrument), fallback);
+        return ui::format("notebot.missing.unknown_instrument", instrument);
+    auto name = ui::translate("notebot.instrument." + std::to_string(instrument));
     std::replace(name.begin(), name.end(), '_', ' ');
     return name;
 }
@@ -69,20 +80,16 @@ std::string instrumentName(int instrument) {
 std::string describeMissingNote(const NoteBlockManager::RequiredNote& missing) {
     const bool outOfRange = missing.pitch < 0 || missing.pitch > 24;
     std::string description = outOfRange
-        ? ui::format("notebot.status.missing.pitch_out_of_range",
-            "pitch {0} is outside the in-game note-block range 0-24", missing.pitch)
-        : ui::format("notebot.status.missing.pitch", "pitch {0}", missing.pitch);
+        ? ui::format("notebot.status.missing.pitch_out_of_range", missing.pitch)
+        : ui::format("notebot.status.missing.pitch", missing.pitch);
     if (missing.customInstrument) {
         return ui::format("notebot.status.missing.custom",
-            "{0}; NBS custom instrument ID {1} cannot be played because its custom sound is not loaded by NoteBot",
             description, missing.instrument);
     } else if (missing.instrument >= static_cast<int>(Instrument::Zombie)) {
         return ui::format("notebot.status.missing.non_melodic",
-            "{0}; {1} (ID {2}) is not a melodic note-block instrument",
             description, instrumentName(missing.instrument), missing.instrument);
     } else if (missing.instrument >= 0) {
         return ui::format("notebot.status.missing.instrument",
-            "{0} ({1}, NBS ID {2}, game instrument ID {3})",
             description, instrumentName(missing.instrument), missing.sourceInstrumentId, missing.instrument);
     }
     return description;
@@ -106,15 +113,13 @@ bool NoteBotPlayer::queueSong(const std::filesystem::path& filePath, bool previe
     if (!result.song) {
         const auto filename = pathToUtf8(filePath.filename());
         mPendingSong.reset();
-        mPendingSongError = ui::format("notebot.error.load_song",
-            "Could not load \"{0}\": {1}", filename, result.error);
+        mPendingSongError = ui::format("notebot.error.load_song", filename, result.error);
         return false;
     }
     if (result.song->notesMap.empty()) {
         const auto filename = pathToUtf8(filePath.filename());
         mPendingSong.reset();
-        mPendingSongError = ui::format("notebot.error.no_note_events",
-            "Could not load \"{0}\": no note events were found", filename);
+        mPendingSongError = ui::format("notebot.error.no_note_events", filename);
         return false;
     }
 
@@ -132,9 +137,10 @@ void NoteBotPlayer::refreshSongWarning() {
     int firstPitch = 0;
     int firstCustomInstrumentTick = -1;
     int firstCustomInstrument = -1;
+    const PlaybackPitches pitches(*mSong, mPreviewMode ? PitchConversion{PitchMode::Off} : mConfig.pitchConversion);
     for (const auto& [tick, note] : mSong->notesMap) {
-        const int pitch = note.noteLevel;
-        if (!mPreviewMode && !mConfig.transposeOutOfRange && (pitch < 0 || pitch > 24)) {
+        const int pitch = pitches.pitchFor(note);
+        if (!mPreviewMode && (pitch < 0 || pitch > 24)) {
             if (unsupportedPitchCount == 0) {
                 firstPitchTick = tick;
                 firstPitch = pitch;
@@ -151,13 +157,11 @@ void NoteBotPlayer::refreshSongWarning() {
     }
     if (unsupportedPitchCount > 0) {
         mSongWarning = ui::format("notebot.warning.out_of_range",
-            "{0} note(s) are outside the in-game note-block pitch range 0-24; first at tick {1} has pitch {2}",
             unsupportedPitchCount, firstPitchTick, firstPitch);
     }
     if (unsupportedInstrumentCount > 0) {
         if (!mSongWarning.empty()) mSongWarning += "; ";
         mSongWarning += ui::format("notebot.warning.custom_instruments",
-            "{0} note(s) use NBS custom instrument ID {1}; its custom sound is not loaded by NoteBot (first at tick {2})",
             unsupportedInstrumentCount, firstCustomInstrument, firstCustomInstrumentTick);
     }
 }
@@ -185,6 +189,7 @@ void NoteBotPlayer::stopInternal() {
     mIsPlaying   = false;
     mPreviewMode = false;
     mCurrentTick = 0;
+    mNextChordNote = 0;
     mPlaybackClock.reset();
     mNextPitchRefreshTime = {};
     mStage = Stage::Ready;
@@ -221,7 +226,7 @@ void NoteBotPlayer::beginTuning() {
     if (mStage == Stage::Tuning || mStage == Stage::Verifying) return;
     if (mSong->notesMap.empty()) {
         mStage = Stage::Error;
-        mError = ui::translate("notebot.error.no_playable_notes", "Song has no playable notes");
+        mError = ui::translate("notebot.error.no_playable_notes");
         return;
     }
     if (mPreviewMode) {
@@ -233,7 +238,7 @@ void NoteBotPlayer::beginTuning() {
     auto* player = clientRef ? clientRef->getLocalPlayer() : nullptr;
     if (!player) {
         mStage = Stage::Error;
-        mError = ui::translate("notebot.error.no_world_playing", "No active world for playing");
+        mError = ui::translate("notebot.error.no_world_playing");
         return;
     }
     scanAndMapNoteBlocks(player->getDimensionBlockSource(), BlockPos(player->getPosition()),
@@ -247,9 +252,11 @@ void NoteBotPlayer::beginTuning() {
 
 void NoteBotPlayer::reset() {
     mSong.reset();
+    mPreviewPitches.reset();
     mIsPlaying   = false;
     mPreviewMode = false;
     mCurrentTick = 0;
+    mNextChordNote = 0;
     mPlaybackClock.reset();
     mNextPitchRefreshTime = {};
     mNextReadyScanTime = {};
@@ -284,14 +291,12 @@ void NoteBotPlayer::prepareTuneTargets() {
 
 bool NoteBotPlayer::refreshTuneTarget(TuneTarget& target, BlockSource& blockSource) {
     if (!NoteBlockInteraction::isNoteBlock(blockSource, target.pos)) {
-        mError = ui::translate("notebot.error.mapped_block_unavailable",
-            "A mapped note block is no longer available");
+        mError = ui::translate("notebot.error.mapped_block_unavailable");
         return false;
     }
     const int current = NoteBlockInteraction::getNoteBlockPitch(blockSource, target.pos);
     if (current < 0 || current >= 25) {
-        mError = ui::translate("notebot.error.mapped_block_unavailable",
-            "A mapped note block is no longer available");
+        mError = ui::translate("notebot.error.mapped_block_unavailable");
         return false;
     }
     mNoteBlockManager.updateNoteBlockPitch(target.pos, current);
@@ -302,12 +307,12 @@ bool NoteBotPlayer::refreshTuneTarget(TuneTarget& target, BlockSource& blockSour
 bool NoteBotPlayer::updateTuneTargets() {
     auto clientRef = ll::service::getClientInstance();
     if (!clientRef) {
-        mError = ui::translate("notebot.error.no_world_tuning", "No active world for tuning");
+        mError = ui::translate("notebot.error.no_world_tuning");
         return false;
     }
     auto* player = clientRef->getLocalPlayer();
     if (!player) {
-        mError = ui::translate("notebot.error.no_player_tuning", "No local player for tuning");
+        mError = ui::translate("notebot.error.no_player_tuning");
         return false;
     }
     auto& blockSource = player->getDimensionBlockSource();
@@ -323,7 +328,7 @@ void NoteBotPlayer::tickTuning() {
     auto* player = clientRef ? clientRef->getLocalPlayer() : nullptr;
     if (!player) {
         mStage = Stage::Error;
-        mError = ui::translate("notebot.error.no_player_tuning", "No local player for tuning");
+        mError = ui::translate("notebot.error.no_player_tuning");
         return;
     }
     auto& blockSource = player->getDimensionBlockSource();
@@ -340,7 +345,7 @@ void NoteBotPlayer::tickTuning() {
         }
         if (pitch < 0) {
             mStage = Stage::Error;
-            mError = ui::translate("notebot.error.block_disappeared", "Note block disappeared while tuning");
+            mError = ui::translate("notebot.error.block_disappeared");
             return;
         }
         if (pitch == target.pitchBefore) {
@@ -355,11 +360,10 @@ void NoteBotPlayer::tickTuning() {
                 const auto delta = pos.center() - player->getPosition();
                 const auto distance = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
                 mError = ui::format("notebot.error.tuning_ignored",
-                    "Tuning ignored at ({0},{1},{2}), distance {3}, event {4}",
                     pos.x, pos.y, pos.z, distance,
                     NoteBlockInteraction::noteEventPitch(pos, target.eventSerialBefore)
-                        ? ui::translate("notebot.status.event_unchanged", "unchanged")
-                        : ui::translate("notebot.status.event_none", "none"));
+                        ? ui::translate("notebot.status.event_unchanged")
+                        : ui::translate("notebot.status.event_none"));
                 return;
             }
             continue;
@@ -387,15 +391,13 @@ void NoteBotPlayer::tickTuning() {
                 mIsPlaying = true;
             } else {
                 mStage = Stage::Ready;
-                mError = ui::translate("notebot.status.tuned_switch_to_survival",
-                    "Tuned. Switch to survival and press Play");
+                mError = ui::translate("notebot.status.tuned_switch_to_survival");
             }
             return;
         }
         if (++mTunePasses >= 3) {
             mStage = Stage::Error;
-            mError = ui::translate("notebot.error.tuning_no_update",
-                "Tuning did not update the note blocks");
+            mError = ui::translate("notebot.error.tuning_no_update");
             return;
         }
         mStage = Stage::Tuning;
@@ -433,8 +435,7 @@ void NoteBotPlayer::tickTuning() {
         }
         if (!NoteBlockInteraction::tuneNoteBlock(player, target.pos, false)) {
             mStage = Stage::Error;
-            mError = ui::translate("notebot.error.tuning_interaction",
-                "Could not interact with a note block for tuning");
+            mError = ui::translate("notebot.error.tuning_interaction");
             return;
         }
         target.awaitingUpdate = true;
@@ -476,14 +477,15 @@ void NoteBotPlayer::tickInternal() {
         reset();
         mSong = std::move(nextSong->song);
         mPreviewMode = nextSong->preview;
-        mAppliedTransposeOutOfRange = mConfig.transposeOutOfRange;
+        if (mPreviewMode) mPreviewPitches.emplace(*mSong, mConfig.pitchConversion);
+        mAppliedPitchConversion = mConfig.pitchConversion;
         refreshSongWarning();
         mNextReadyScanTime = {};
         mAutoRefreshNearby = !mPreviewMode;
         if (mPreviewMode) {
             if (mSong->notesMap.empty()) {
                 mStage = Stage::Error;
-                mError = ui::translate("notebot.error.no_playable_notes", "Song has no playable notes");
+                mError = ui::translate("notebot.error.no_playable_notes");
             } else {
                 mStage = Stage::Playing;
                 mIsPlaying = true;
@@ -491,9 +493,11 @@ void NoteBotPlayer::tickInternal() {
         }
     }
 
-    if (mSong && mAppliedTransposeOutOfRange != mConfig.transposeOutOfRange) {
-        mAppliedTransposeOutOfRange = mConfig.transposeOutOfRange;
-        if (!mPreviewMode) {
+    if (mSong && mAppliedPitchConversion != mConfig.pitchConversion) {
+        mAppliedPitchConversion = mConfig.pitchConversion;
+        if (mPreviewMode) {
+            mPreviewPitches.emplace(*mSong, mConfig.pitchConversion);
+        } else {
             // A different pitch set needs a new mapping and tuning pass.
             const bool restart = mIsPlaying || mStage == Stage::Tuning || mStage == Stage::Verifying;
             stopInternal();
@@ -501,7 +505,7 @@ void NoteBotPlayer::tickInternal() {
             mNextReadyScanTime = {};
             mNoteBlockManager.mapSongToNoteBlocks(*mSong,
                 mConfig.mode == NoteBotConfig::NotebotMode::Auto, mConfig.noteMap,
-                mConfig.transposeOutOfRange);
+                mConfig.pitchConversion);
             if (restart) beginTuning();
         }
         refreshSongWarning();
@@ -565,8 +569,7 @@ void NoteBotPlayer::tickInternal() {
         if (player && player->getPlayerGameType() != GameType::Survival) {
             mIsPlaying = false;
             mStage = Stage::Error;
-            mError = ui::translate("notebot.error.survival_required",
-                "Playing note blocks requires survival mode");
+            mError = ui::translate("notebot.error.survival_required");
             mWorldPaused.store(false, std::memory_order_release);
             return;
         }
@@ -583,7 +586,7 @@ void NoteBotPlayer::tickInternal() {
                                                     player->getEyePos(), mConfig.general.scanRadius);
             mNoteBlockManager.mapSongToNoteBlocks(*mSong,
                 mConfig.mode == NoteBotConfig::NotebotMode::Auto, mConfig.noteMap,
-                mConfig.transposeOutOfRange);
+                mConfig.pitchConversion);
         }
     }
 
@@ -593,7 +596,7 @@ void NoteBotPlayer::tickInternal() {
         (!activeBlockPlayback || pitchRefreshNow >= mNextPitchRefreshTime)) {
         if (auto clientRef = ll::service::getClientInstance(); clientRef) {
             if (auto* player = clientRef->getLocalPlayer();
-                player && !clientRef->isShowingPauseScreen()) {
+                player && !player->getLevel().getSimPaused()) {
                 mNoteBlockManager.refreshPitches(player->getDimensionBlockSource());
                 if (activeBlockPlayback)
                     mNextPitchRefreshTime = pitchRefreshNow + std::chrono::milliseconds(100);
@@ -617,7 +620,8 @@ void NoteBotPlayer::tickInternal() {
             mWorldPaused.store(false, std::memory_order_release);
             mHasSimulationTick = false;
         } else {
-            bool paused = client->isShowingPauseScreen() || player->getLevel().getSimPaused();
+            // The pause menu can be open while a multiplayer world keeps ticking.
+            bool paused = player->getLevel().getSimPaused();
             bool sameSimulationTick = false;
             if (auto levelRef = ll::service::getLevel(); levelRef) {
                 worldTickAvailable = true;
@@ -684,7 +688,9 @@ void NoteBotPlayer::tickInternal() {
         } else {
             playNotesAtTick(mCurrentTick);
         }
-        mCurrentTick++;
+        // Do not collapse the remaining chord into this frame during clock catch-up.
+        if (mNextChordNote != 0) break;
+        ++mCurrentTick;
         if (!mIsPlaying || mStage != Stage::Playing) break;
     }
 
@@ -692,7 +698,7 @@ void NoteBotPlayer::tickInternal() {
 }
 
 void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
-    if (!mSong) return;
+    if (!mSong || !mPreviewPitches) return;
 
     auto clientRef = ll::service::getClientInstance();
     auto* client = clientRef ? &*clientRef : nullptr;
@@ -700,26 +706,32 @@ void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
 
     auto& soundEngine = *client->getSoundEngine();
     const float volume = 2.0f;
-    const auto range = mSong->notesMap.equal_range(tick);
-    for (auto it = range.first; it != range.second; ++it) {
-        const Note& note = it->second;
-        if (note.customInstrument) continue;
+    if (mNextChordNote == 0) {
+        mPreviewChord.clear();
+        const auto range = mSong->notesMap.equal_range(tick);
+        for (auto it = range.first; it != range.second; ++it) {
+            if (!it->second.customInstrument) mPreviewChord.push_back(it->second);
+        }
+    }
+    mNextChordNote = playChord(mPreviewChord, mNextChordNote, mConfig, [&](const Note& note) {
         Instrument instrument = note.instrument;
         if (mConfig.mode == NoteBotConfig::NotebotMode::Manual) {
             instrument = mapInstrument(note.sourceInstrumentId, note.instrument, mConfig.noteMap);
         }
         const auto sound = previewSoundName(instrument);
-        if (sound.empty()) continue;
-        const float pitch = std::pow(2.0f, (static_cast<float>(note.noteLevel) - 12.0f) / 12.0f);
+        if (sound.empty()) return false;
+        const int convertedPitch = mPreviewPitches->pitchFor(note);
+        const float pitch = std::pow(2.0f, (static_cast<float>(convertedPitch) - 12.0f) / 12.0f);
         const std::string soundName(sound);
         mPreviewSoundHandles.push_back(soundEngine.playUI(soundName, volume, pitch));
-    }
+        return true;
+    });
 }
 
 void NoteBotPlayer::playNotesAtTick(int tick) {
     if (!mSong) return;
 
-    mNoteBlockManager.getMappingsAtTick(tick, mTickMappings);
+    if (mNextChordNote == 0) mNoteBlockManager.getMappingsAtTick(tick, mTickMappings);
     if (mTickMappings.empty()) return;
 
     auto clientRef = ll::service::getClientInstance();
@@ -732,29 +744,29 @@ void NoteBotPlayer::playNotesAtTick(int tick) {
     if (player->getPlayerGameType() != GameType::Survival) {
         mIsPlaying = false;
         mStage = Stage::Error;
-        mError = ui::translate("notebot.error.survival_required",
-            "Playing note blocks requires survival mode");
+        mError = ui::translate("notebot.error.survival_required");
         return;
     }
 
     auto& blockSource = player->getDimensionBlockSource();
 
     bool renderRotationSet = false;
-    for (const auto& mapping : mTickMappings) {
+    mNextChordNote = playChord(mTickMappings, mNextChordNote, mConfig, [&](const auto& mapping) {
         const BlockPos& pos = mapping.blockPos;
 
-        if (!NoteBlockInteraction::isNoteBlock(blockSource, pos)) continue;
+        if (!NoteBlockInteraction::isNoteBlock(blockSource, pos)) return false;
         int currentPitch = mNoteBlockManager.getCachedPitch(pos);
-        if (currentPitch != mapping.requiredPitch) continue;
+        if (currentPitch != mapping.requiredPitch) return false;
         if (mConfig.autoRotate && !renderRotationSet) {
             const auto rotation = NoteBlockInteraction::calculateRotation(player->getPosition(), pos);
             NoteBlockInteraction::setRenderRotation(player, rotation);
             renderRotationSet = true;
         }
-        if (!NoteBlockInteraction::playNoteBlock(player, pos, mConfig.swingArm)) continue;
+        if (!NoteBlockInteraction::playNoteBlock(player, pos, mConfig.swingArm)) return false;
 
         mNoteBlockManager.markNoteBlockHit(pos, true);
-    }
+        return true;
+    });
 }
 
 void NoteBotPlayer::scanAndMapNoteBlocks(BlockSource& blockSource, const BlockPos& playerPos,
@@ -763,6 +775,7 @@ void NoteBotPlayer::scanAndMapNoteBlocks(BlockSource& blockSource, const BlockPo
     mPreviewMode = false;
     refreshSongWarning();
     mCurrentTick = 0;
+    mNextChordNote = 0;
     mPlaybackClock.reset();
     mNextReadyScanTime = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     mAutoRefreshNearby = true;
@@ -773,7 +786,7 @@ void NoteBotPlayer::scanAndMapNoteBlocks(BlockSource& blockSource, const BlockPo
     if (mSong) {
         mNoteBlockManager.mapSongToNoteBlocks(*mSong,
             mConfig.mode == NoteBotConfig::NotebotMode::Auto, mConfig.noteMap,
-            mConfig.transposeOutOfRange);
+            mConfig.pitchConversion);
     }
 }
 
@@ -822,23 +835,22 @@ void NoteBotPlayer::publishDisplayState() {
 
 std::string NoteBotPlayer::composeStatus() const {
     if (mStage == Stage::Error || !mError.empty()) return mError;
-    if (!mSong) return ui::translate("notebot.status.no_song_loaded", "No song loaded");
+    if (!mSong) return ui::translate("notebot.status.no_song_loaded");
     if (mWorldPaused.load(std::memory_order_acquire))
-        return ui::translate("notebot.status.world_paused", "World paused; waiting to resume");
+        return ui::translate("notebot.status.world_paused");
     if (mStage == Stage::Tuning && mTuneIndex < mTuneTargets.size()) {
         const auto& target = mTuneTargets[mTuneIndex];
         const int current = mNoteBlockManager.getCachedPitch(target.pos);
         return ui::format("notebot.status.tuning",
-            "Tuning {0}/{1}: {2} -> {3} ({4} clicks left)",
             mTuneIndex + 1, mTuneTargets.size(), current, target.targetPitch, target.remainingHits);
     }
     if (mStage == Stage::Tuning || mStage == Stage::Verifying)
-        return ui::translate("notebot.status.checking_tuning", "Checking tuned note blocks");
+        return ui::translate("notebot.status.checking_tuning");
     if (mIsPlaying) {
         if (mPreviewMode) {
             return mSongWarning.empty()
-                ? ui::translate("notebot.status.previewing", "Previewing")
-                : ui::format("notebot.status.previewing_warning", "Previewing; {0}", mSongWarning);
+                ? ui::translate("notebot.status.previewing")
+                : ui::format("notebot.status.previewing_warning", mSongWarning);
         }
         const auto diagnostics = mNoteBlockManager.getMappingDiagnostics();
         if (diagnostics.mapped == 0 && diagnostics.required > 0) {
@@ -846,11 +858,9 @@ std::string NoteBotPlayer::composeStatus() const {
             const auto missingDescription = describeMissingNote(missing);
             if (!mSongWarning.empty()) {
                 return ui::format("notebot.status.no_matching_blocks_warning",
-                    "No matching note blocks: 0/{0} note types mapped; {1}; {2}",
                     diagnostics.required, missingDescription, mSongWarning);
             }
             return ui::format("notebot.status.no_matching_blocks",
-                "No matching note blocks: 0/{0} note types mapped; {1}",
                 diagnostics.required, missingDescription);
         }
         if (diagnostics.mapped == 0 && !mSongWarning.empty()) return mSongWarning;
@@ -859,23 +869,21 @@ std::string NoteBotPlayer::composeStatus() const {
             const auto missingDescription = describeMissingNote(missing);
             if (!mSongWarning.empty()) {
                 return ui::format("notebot.status.playing_missing_warning",
-                    "Playing; {0} note type(s) have no matching note block; {1}; {2}",
                     diagnostics.missing.size(), missingDescription, mSongWarning);
             }
             return ui::format("notebot.status.playing_missing",
-                "Playing; {0} note type(s) have no matching note block; {1}",
                 diagnostics.missing.size(), missingDescription);
         }
         if (!mSongWarning.empty())
-            return ui::format("notebot.status.playing_warning", "Playing; {0}", mSongWarning);
-        return ui::translate("notebot.status.playing", "Playing");
+            return ui::format("notebot.status.playing_warning", mSongWarning);
+        return ui::translate("notebot.status.playing");
     }
     if (mCurrentTick > 0)
-        return mSongWarning.empty() ? ui::translate("notebot.status.paused", "Paused")
-            : ui::format("notebot.status.paused_warning", "Paused; {0}", mSongWarning);
+        return mSongWarning.empty() ? ui::translate("notebot.status.paused")
+            : ui::format("notebot.status.paused_warning", mSongWarning);
     if (!mSongWarning.empty())
-        return ui::format("notebot.status.ready_warning", "Ready; {0}", mSongWarning);
-    return ui::translate("notebot.status.ready_short", "Ready");
+        return ui::format("notebot.status.ready_warning", mSongWarning);
+    return ui::translate("notebot.status.ready_short");
 }
 
 } // namespace notebot
