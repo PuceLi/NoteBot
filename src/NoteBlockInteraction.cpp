@@ -10,6 +10,7 @@
 #include "mc/world/actor/ActorSwingSource.h"
 #include "mc/world/gamemode/GameMode.h"
 #include "mc/world/item/HandSlot.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -59,6 +60,27 @@ float approachYaw(float current, float target, float maxStep) {
     if (std::abs(difference) <= maxStep) return wrapYaw(target);
     return wrapYaw(current + std::copysign(maxStep, difference));
 }
+
+struct YawSpring {
+    float yaw;
+    float velocity = 0.0f;
+
+    void advance(float delta, float response, float seconds) {
+        // Exact critically damped step. Keep angular velocity when the next note changes direction.
+        const float slope = velocity - response * delta;
+        const float decay = std::exp(-response * seconds);
+        yaw = wrapYaw(yaw + delta + (slope * seconds - delta) * decay);
+        velocity = (velocity - response * slope * seconds) * decay;
+    }
+};
+
+struct LocalTurn {
+    LocalPlayer* player;
+    YawSpring body;
+    YawSpring head;
+    std::chrono::steady_clock::time_point lastFrame;
+};
+std::optional<LocalTurn> localTurn;
 
 }
 
@@ -117,7 +139,7 @@ void NoteBlockInteraction::setRenderRotation(LocalPlayer* player, const Vec2& ro
         renderRotation = rotation;
         nextRotationTargetUpdate = now + rotationTargetInterval;
     }
-    // Hold the model's current turn briefly after each note without changing the camera angles used for the player's view.
+    // Hold the model's current turn briefly after each note without changing the camera angles used for the player's view
     renderRotationExpires = now + renderRotationHold;
 }
 
@@ -171,8 +193,53 @@ std::optional<NoteBlockInteraction::ModelRotation> NoteBlockInteraction::getRend
     return updateRenderRotation(player);
 }
 
+std::optional<NoteBlockInteraction::ModelRotation> NoteBlockInteraction::getLocalModelRotation(
+    LocalPlayer* player, ModelRotation previous, ModelRotation current, float frameAlpha) {
+    std::lock_guard lock(renderRotationMutex);
+    // Sample the existing turn at the same cadence as before. Only the model uses the springs.
+    const auto pose = updateRenderRotation(player);
+    const auto now = std::chrono::steady_clock::now();
+    if (localTurn && (localTurn->player != player || now - localTurn->lastFrame > renderRotationHold)) {
+        localTurn.reset();
+    }
+    if (!pose && !localTurn) return std::nullopt;
+    constexpr float returnSeconds = 0.40f;
+    const float returning = std::chrono::duration<float>(now - renderRotationExpires).count();
+    if (returning >= returnSeconds) {
+        localTurn.reset();
+        return std::nullopt;
+    }
+
+    auto interpolate = [](float from, float to, float fraction) {
+        return wrapYaw(from + wrapYaw(to - from) * fraction);
+    };
+    const float nativeBody = interpolate(previous.bodyYaw, current.bodyYaw, frameAlpha);
+    const float nativeHead = interpolate(previous.headYaw, current.headYaw, frameAlpha);
+    if (!localTurn) localTurn = LocalTurn{player, {nativeBody}, {nativeHead}, now};
+    auto& turn = *localTurn;
+    const float seconds = std::clamp(std::chrono::duration<float>(now - turn.lastFrame).count(), 0.0f, 0.1f);
+    turn.lastFrame = now;
+
+    // Keep both joints on the same turning arc, including when facing almost directly behind.
+    const bool tracking = pose && returning < 0.0f;
+    const float headDelta = wrapYaw((tracking ? pose->headYaw : nativeHead) - turn.head.yaw);
+    const float bodyOffset = tracking ? 0.0f : wrapYaw(nativeBody - nativeHead);
+    const float bodyDelta = headDelta + wrapYaw(turn.head.yaw - turn.body.yaw) + bodyOffset;
+    turn.head.advance(headDelta, tracking ? 36.0f : 14.0f, seconds);
+    turn.body.advance(bodyDelta, tracking ? 16.0f : 11.5f, seconds);
+
+    // Hand the last part of the turn back to the live walking animation, even while moving.
+    if (returning > 0.25f) {
+        const float weight = std::min(1.0f, seconds / (returnSeconds - returning));
+        turn.body.yaw = interpolate(turn.body.yaw, nativeBody, weight);
+        turn.head.yaw = interpolate(turn.head.yaw, nativeHead, weight);
+    }
+    return ModelRotation{turn.body.yaw, turn.head.yaw};
+}
+
 void NoteBlockInteraction::clearRenderRotation() {
     std::lock_guard lock(renderRotationMutex);
+    localTurn.reset();
     renderRotationPlayer = nullptr;
     nextRotationTargetUpdate = {};
     renderRotationExpires = {};

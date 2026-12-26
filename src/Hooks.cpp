@@ -14,6 +14,7 @@
 #include "mc/client/game/ClientInstance.h"
 #include "mc/client/network/LegacyClientNetworkHandler.h"
 #include "mc/client/player/LocalPlayer.h"
+#include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/renderer/game/LevelRendererCamera.h"
 #include "mc/entity/components/ActorHeadRotationComponent.h"
 #include "mc/entity/components/MobBodyRotationComponent.h"
@@ -181,12 +182,19 @@ LL_TYPE_INSTANCE_HOOK(
     IClientInstance& client
 ) {
     auto* player = client.getLocalPlayer();
-    const auto rotation = getAutoRotatePose(player);
-    auto body = player ? player->getEntityContext().tryGetComponent<MobBodyRotationComponent>()
-                       : optional_ref<MobBodyRotationComponent>{};
-    auto head = player ? player->getEntityContext().tryGetComponent<ActorHeadRotationComponent>()
-                       : optional_ref<ActorHeadRotationComponent>{};
-    if (!rotation || !body || !head) {
+    if (!player || !gPlayer || !gPlayer->getConfig().autoRotate) {
+        origin(context, renderObject, client);
+        return;
+    }
+    auto body = player->getEntityContext().tryGetComponent<MobBodyRotationComponent>();
+    auto head = player->getEntityContext().tryGetComponent<ActorHeadRotationComponent>();
+    if (!body || !head) {
+        origin(context, renderObject, client);
+        return;
+    }
+    const auto rotation = NoteBlockInteraction::getLocalModelRotation(
+        player, {body->mYBodyRotO, head->mYHeadRotO}, {body->mYBodyRot, head->mYHeadRot}, context.mFrameAlpha);
+    if (!rotation) {
         origin(context, renderObject, client);
         return;
     }
@@ -213,7 +221,7 @@ LL_TYPE_INSTANCE_HOOK(
     } restore{*body, *head, body->mYBodyRot, body->mYBodyRotO,
               head->mYHeadRot, head->mYHeadRotO};
 
-    // Override only the model pose while the third-person world view is rendered
+    // Already sampled at render time, so both tick endpoints use the same pose.
     body->mYBodyRot = rotation->bodyYaw;
     body->mYBodyRotO = rotation->bodyYaw;
     head->mYHeadRot = rotation->headYaw;
@@ -343,6 +351,7 @@ static void registerGameplayHooks() {
 
 static void unregisterGameplayHooks() {
     gameplayHooks.reset();
+    NoteBlockInteraction::clearRenderRotation();
 }
 
 } // namespace notebot

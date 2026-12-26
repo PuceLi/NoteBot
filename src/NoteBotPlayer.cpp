@@ -581,7 +581,7 @@ void NoteBotPlayer::tickInternal() {
         (!activeBlockPlayback || pitchRefreshNow >= mNextPitchRefreshTime)) {
         if (auto clientRef = ll::service::getClientInstance(); clientRef) {
             if (auto* player = clientRef->getLocalPlayer();
-                player && !clientRef->isShowingPauseScreen()) {
+                player && !player->getLevel().getSimPaused()) {
                 mNoteBlockManager.refreshPitches(player->getDimensionBlockSource());
                 if (activeBlockPlayback)
                     mNextPitchRefreshTime = pitchRefreshNow + std::chrono::milliseconds(100);
@@ -605,7 +605,8 @@ void NoteBotPlayer::tickInternal() {
             mWorldPaused.store(false, std::memory_order_release);
             mHasSimulationTick = false;
         } else {
-            bool paused = client->isShowingPauseScreen() || player->getLevel().getSimPaused();
+            // The pause menu can be open while a multiplayer world keeps ticking.
+            bool paused = player->getLevel().getSimPaused();
             bool sameSimulationTick = false;
             if (auto levelRef = ll::service::getLevel(); levelRef) {
                 worldTickAvailable = true;
