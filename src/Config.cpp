@@ -47,6 +47,20 @@ static void upgradeUiPalette(nlohmann::ordered_json& data) {
     }
 }
 
+void migratePitchConversion(nlohmann::ordered_json& data) {
+    if (const auto legacy = data.find("transposeOutOfRange"); legacy != data.end()) {
+        if (legacy->is_boolean()) {
+            PitchConversion settings;
+            settings.mode = legacy->get<bool>() ? PitchMode::FoldNotes : PitchMode::Off;
+            data["pitchConversion"] = ll::reflection::serialize<nlohmann::ordered_json>(settings).value();
+        }
+        data.erase("transposeOutOfRange");
+    }
+    if (!data.contains("pitchConversion")) {
+        data["pitchConversion"] = ll::reflection::serialize<nlohmann::ordered_json>(PitchConversion{}).value();
+    }
+}
+
 bool sanitizeConfig(NoteBotConfig& cfg) {
     const NoteBotConfig defaults;
     bool changed = sanitizeUiAppearance(cfg.ui);
@@ -80,6 +94,10 @@ bool sanitizeConfig(NoteBotConfig& cfg) {
         changed = true;
     }
     clampInt(cfg.general.scanRadius, 1, 6);
+    if (cfg.pitchConversion.mode < PitchMode::Off || cfg.pitchConversion.mode > PitchMode::ShiftSemitones) {
+        cfg.pitchConversion.mode = defaults.pitchConversion.mode;
+        changed = true;
+    }
     if (cfg.mode != NoteBotConfig::NotebotMode::Manual &&
         cfg.mode != NoteBotConfig::NotebotMode::Auto) {
         cfg.mode = defaults.mode;
@@ -152,6 +170,7 @@ void loadConfig() {
                         ? version->template get<int>() : 0;
                     if (sourceVersion == 15) upgradeUiPalette(data);
                     data.erase("ignoreDistanceLimit");
+                    migratePitchConversion(data);
                     return ll::config::defaultConfigUpdater(defaults, data);
                 });
             if (!currentVersion && !updaterCalled) {
@@ -226,7 +245,8 @@ NoteBotConfig readConfigForImport(const std::filesystem::path& path) {
     auto data = nlohmann::ordered_json::parse(*content);
     NoteBotConfig config;
     if (!data.is_object() || !data.contains("version") || !data["version"].is_number_integer() ||
-        (data["version"].get<int>() != config.version && data["version"].get<int>() != 18 &&
+        (data["version"].get<int>() != config.version && data["version"].get<int>() != 19 &&
+         data["version"].get<int>() != 18 &&
          data["version"].get<int>() != 17 &&
          data["version"].get<int>() != 16 && data["version"].get<int>() != 15 &&
          data["version"].get<int>() != 14) || !data.contains("general") ||
@@ -252,6 +272,7 @@ NoteBotConfig readConfigForImport(const std::filesystem::path& path) {
         data["version"] = config.version;
     }
     data.erase("ignoreDistanceLimit");
+    if (sourceVersion < config.version) migratePitchConversion(data);
     ll::reflection::deserialize(config, data).value();
     sanitizeConfig(config);
     return config;

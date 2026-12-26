@@ -33,7 +33,7 @@ struct KeybindsConfig {
 };
 
 struct NoteBotConfig {
-    int version = 19;
+    int version = 20;
 
     enum class NotebotMode {
         Manual = 0,
@@ -71,7 +71,7 @@ struct NoteBotConfig {
     bool polyphonic = true;
     bool autoRotate = true;
     bool autoPlay = false;
-    bool transposeOutOfRange = true;
+    PitchConversion pitchConversion;
     bool swingArm = true;
     bool debugBlockEvents = false;
 

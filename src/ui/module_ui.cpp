@@ -265,7 +265,20 @@ void NotebotUi::drawModule() {
                 changed |= boolRow(autoPlay.c_str(),autoPlayTip.c_str(),settings.autoPlay,defaults.autoPlay,width);
                 const auto transpose = translate("notebot.ui.transpose");
                 const auto transposeTip = translate("notebot.ui.transpose_tip");
-                changed |= boolRow(transpose.c_str(),transposeTip.c_str(),settings.transposeOutOfRange,defaults.transposeOutOfRange,width);
+                const auto pitchOff = translate("notebot.ui.transpose_off");
+                const auto foldNotes = translate("notebot.ui.transpose_fold_notes");
+                const auto shiftOctaves = translate("notebot.ui.transpose_shift_octaves");
+                const auto shiftSemitones = translate("notebot.ui.transpose_shift_semitones");
+                const char* pitchModes[] = {pitchOff.c_str(), foldNotes.c_str(), shiftOctaves.c_str(), shiftSemitones.c_str()};
+                changed |= enumRow(transpose.c_str(), transposeTip.c_str(), settings.pitchMode, defaults.pitchMode,
+                                   pitchModes, IM_ARRAYSIZE(pitchModes), width);
+                if (settings.pitchMode == static_cast<int>(notebot::PitchMode::ShiftOctaves) ||
+                    settings.pitchMode == static_cast<int>(notebot::PitchMode::ShiftSemitones)) {
+                    const auto foldRemaining = translate("notebot.ui.transpose_fold_remaining");
+                    const auto foldTip = translate("notebot.ui.transpose_fold_remaining_tip");
+                    changed |= boolRow(foldRemaining.c_str(), foldTip.c_str(), settings.foldRemainingPitches,
+                                       defaults.foldRemainingPitches, width);
+                }
                 const auto swingArm = translate("notebot.ui.swing_arm");
                 const auto swingArmTip = translate("notebot.ui.swing_arm_tip");
                 changed |= boolRow(swingArm.c_str(),swingArmTip.c_str(),settings.swingArm,defaults.swingArm,width);

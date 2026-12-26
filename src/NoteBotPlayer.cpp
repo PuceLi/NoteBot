@@ -124,9 +124,10 @@ void NoteBotPlayer::refreshSongWarning() {
     int firstPitch = 0;
     int firstCustomInstrumentTick = -1;
     int firstCustomInstrument = -1;
+    const PlaybackPitches pitches(*mSong, mPreviewMode ? PitchConversion{PitchMode::Off} : mConfig.pitchConversion);
     for (const auto& [tick, note] : mSong->notesMap) {
-        const int pitch = note.noteLevel;
-        if (!mPreviewMode && !mConfig.transposeOutOfRange && (pitch < 0 || pitch > 24)) {
+        const int pitch = pitches.pitchFor(note);
+        if (!mPreviewMode && (pitch < 0 || pitch > 24)) {
             if (unsupportedPitchCount == 0) {
                 firstPitchTick = tick;
                 firstPitch = pitch;
@@ -237,6 +238,7 @@ void NoteBotPlayer::beginTuning() {
 
 void NoteBotPlayer::reset() {
     mSong.reset();
+    mPreviewPitches.reset();
     mIsPlaying   = false;
     mPreviewMode = false;
     mCurrentTick = 0;
@@ -460,7 +462,8 @@ void NoteBotPlayer::tickInternal() {
         reset();
         mSong = std::move(nextSong->song);
         mPreviewMode = nextSong->preview;
-        mAppliedTransposeOutOfRange = mConfig.transposeOutOfRange;
+        if (mPreviewMode) mPreviewPitches.emplace(*mSong, mConfig.pitchConversion);
+        mAppliedPitchConversion = mConfig.pitchConversion;
         refreshSongWarning();
         mNextReadyScanTime = {};
         mAutoRefreshNearby = !mPreviewMode;
@@ -475,9 +478,11 @@ void NoteBotPlayer::tickInternal() {
         }
     }
 
-    if (mSong && mAppliedTransposeOutOfRange != mConfig.transposeOutOfRange) {
-        mAppliedTransposeOutOfRange = mConfig.transposeOutOfRange;
-        if (!mPreviewMode) {
+    if (mSong && mAppliedPitchConversion != mConfig.pitchConversion) {
+        mAppliedPitchConversion = mConfig.pitchConversion;
+        if (mPreviewMode) {
+            mPreviewPitches.emplace(*mSong, mConfig.pitchConversion);
+        } else {
             // A different pitch set needs a new mapping and tuning pass.
             const bool restart = mIsPlaying || mStage == Stage::Tuning || mStage == Stage::Verifying;
             stopInternal();
@@ -485,7 +490,7 @@ void NoteBotPlayer::tickInternal() {
             mNextReadyScanTime = {};
             mNoteBlockManager.mapSongToNoteBlocks(*mSong,
                 mConfig.mode == NoteBotConfig::NotebotMode::Auto, mConfig.noteMap,
-                mConfig.transposeOutOfRange);
+                mConfig.pitchConversion);
             if (restart) beginTuning();
         }
         refreshSongWarning();
@@ -566,7 +571,7 @@ void NoteBotPlayer::tickInternal() {
                                                     player->getEyePos(), mConfig.general.scanRadius);
             mNoteBlockManager.mapSongToNoteBlocks(*mSong,
                 mConfig.mode == NoteBotConfig::NotebotMode::Auto, mConfig.noteMap,
-                mConfig.transposeOutOfRange);
+                mConfig.pitchConversion);
         }
     }
 
@@ -675,7 +680,7 @@ void NoteBotPlayer::tickInternal() {
 }
 
 void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
-    if (!mSong) return;
+    if (!mSong || !mPreviewPitches) return;
 
     auto clientRef = ll::service::getClientInstance();
     auto* client = clientRef ? &*clientRef : nullptr;
@@ -693,7 +698,8 @@ void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
         }
         const auto sound = previewSoundName(instrument);
         if (sound.empty()) continue;
-        const float pitch = std::pow(2.0f, (static_cast<float>(note.noteLevel) - 12.0f) / 12.0f);
+        const int convertedPitch = mPreviewPitches->pitchFor(note);
+        const float pitch = std::pow(2.0f, (static_cast<float>(convertedPitch) - 12.0f) / 12.0f);
         const std::string soundName(sound);
         mPreviewSoundHandles.push_back(soundEngine.playUI(soundName, volume, pitch));
     }
@@ -755,7 +761,7 @@ void NoteBotPlayer::scanAndMapNoteBlocks(BlockSource& blockSource, const BlockPo
     if (mSong) {
         mNoteBlockManager.mapSongToNoteBlocks(*mSong,
             mConfig.mode == NoteBotConfig::NotebotMode::Auto, mConfig.noteMap,
-            mConfig.transposeOutOfRange);
+            mConfig.pitchConversion);
     }
 }
 

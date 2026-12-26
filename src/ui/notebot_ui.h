@@ -20,7 +20,8 @@ struct NotebotSettings {
     bool polyphonic = true;
     bool autoRotate = true;
     bool autoPlay = false;
-    bool transposeOutOfRange = true;
+    int pitchMode = static_cast<int>(notebot::PitchMode::FoldNotes);
+    bool foldRemainingPitches = false;
     bool swingArm = true;
     int checkNoteblocksAgainDelay = 1;
     bool renderText = true;

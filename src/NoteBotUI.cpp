@@ -214,7 +214,8 @@ void NoteBotUI::syncMeteorSettingsFromConfig() {
     settings.polyphonic = config.polyphonic;
     settings.autoRotate = config.autoRotate;
     settings.autoPlay = config.autoPlay;
-    settings.transposeOutOfRange = config.transposeOutOfRange;
+    settings.pitchMode = static_cast<int>(config.pitchConversion.mode);
+    settings.foldRemainingPitches = config.pitchConversion.foldRemaining;
     settings.swingArm = config.swingArm;
     settings.checkNoteblocksAgainDelay = config.checkNoteblocksDelay;
     settings.renderText = config.renderText;
@@ -252,7 +253,7 @@ void NoteBotUI::applyMeteorSettings() {
     config.polyphonic = settings.polyphonic;
     config.autoRotate = settings.autoRotate;
     config.autoPlay = settings.autoPlay;
-    config.transposeOutOfRange = settings.transposeOutOfRange;
+    config.pitchConversion = {static_cast<PitchMode>(settings.pitchMode), settings.foldRemainingPitches};
     config.swingArm = settings.swingArm;
     config.checkNoteblocksDelay = settings.checkNoteblocksAgainDelay;
     config.renderText = settings.renderText;

@@ -87,6 +87,7 @@ private:
     };
 
     std::optional<Song> mSong;
+    std::optional<PlaybackPitches> mPreviewPitches;
     std::vector<uint64> mPreviewSoundHandles;
     std::mutex mPendingSongMutex;
     std::optional<PendingSong> mPendingSong;
@@ -95,7 +96,7 @@ private:
     DisplayState mPublishedDisplay;
     bool                mIsPlaying   = false;
     bool                mPreviewMode = false;
-    bool                mAppliedTransposeOutOfRange = true;
+    PitchConversion     mAppliedPitchConversion;
     int                 mCurrentTick = 0;
     PlaybackClock       mPlaybackClock;
     std::chrono::steady_clock::time_point mNextReadyScanTime{};
