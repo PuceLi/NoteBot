@@ -1,11 +1,12 @@
 format = 4
 id = "github.com/PuceLi/NoteBot"
-version = "1.2.4"
+version = "1.2.5"
 
 [info]
 name = "NoteBot"
 description = "A client-side feature that automatically plays songs by tuning and hitting nearby Note Blocks based on loaded NBS (Note Block Studio) files"
 tags = ["platform:levilamina", "type:mod", "utility"]
+logo = "https://raw.githubusercontent.com/PuceLi/NoteBot/refs/heads/main/NoteBot.png"
 
 [[variants.""]]
 side = "client"
