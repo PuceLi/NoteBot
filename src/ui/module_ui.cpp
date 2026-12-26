@@ -237,15 +237,18 @@ void NotebotUi::drawModule() {
                 const auto mode = translate("notebot.ui.mode");
                 const auto modeTip = translate("notebot.ui.mode_tip");
                 changed |= enumRow(mode.c_str(),modeTip.c_str(),settings.mode,defaults.mode,modes,2,width);
-                const auto sequential = translate("notebot.ui.sequential");
-                const auto polyphonicMode = translate("notebot.ui.polyphonic");
-                const char* playingModes[]={sequential.c_str(),polyphonicMode.c_str()};
-                const auto playingMode = translate("notebot.ui.playing_mode");
-                const auto playingModeTip = translate("notebot.ui.playing_mode_tip");
-                changed |= enumRow(playingMode.c_str(),playingModeTip.c_str(),settings.playingMode,defaults.playingMode,playingModes,2,width);
                 const auto polyphonic = translate("notebot.ui.polyphonic");
                 const auto polyphonicTip = translate("notebot.ui.polyphonic_tip");
                 changed |= boolRow(polyphonic.c_str(),polyphonicTip.c_str(),settings.polyphonic,defaults.polyphonic,width);
+                if (settings.polyphonic) {
+                    const auto sequential = translate("notebot.ui.sequential");
+                    const auto simultaneous = translate("notebot.ui.simultaneous");
+                    const char* playingModes[] = {sequential.c_str(), simultaneous.c_str()};
+                    const auto playingMode = translate("notebot.ui.playing_mode");
+                    const auto playingModeTip = translate("notebot.ui.playing_mode_tip");
+                    changed |= enumRow(playingMode.c_str(), playingModeTip.c_str(), settings.playingMode,
+                                       defaults.playingMode, playingModes, IM_ARRAYSIZE(playingModes), width);
+                }
                 const auto autoRotate = translate("notebot.ui.auto_rotate");
                 const auto autoRotateTip = translate("notebot.ui.auto_rotate_tip");
                 changed |= boolRow(autoRotate.c_str(),autoRotateTip.c_str(),settings.autoRotate,defaults.autoRotate,width);

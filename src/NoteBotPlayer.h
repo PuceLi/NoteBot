@@ -98,11 +98,13 @@ private:
     bool                mPreviewMode = false;
     PitchConversion     mAppliedPitchConversion;
     int                 mCurrentTick = 0;
+    size_t              mNextChordNote = 0;
     PlaybackClock       mPlaybackClock;
     std::chrono::steady_clock::time_point mNextReadyScanTime{};
     std::chrono::steady_clock::time_point mNextPitchRefreshTime{};
     bool mAutoRefreshNearby = false;
     std::vector<NoteBlockManager::NoteMapping> mTickMappings;
+    std::vector<Note> mPreviewChord;
     NoteBotConfig&      mConfig;
     NoteBlockManager    mNoteBlockManager;
     std::atomic<int>    mPendingScanRadius{-1};
