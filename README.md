@@ -12,7 +12,7 @@ NoteBot is a client-side feature that automatically plays songs by tuning and hi
 
 ## Installation
 
-Make sure the **LeviLamina** dependency is installed.
+Make sure the **[LeviLamina](https://github.com/LiteLDev/LeviLamina)** dependency is installed.
 
 ### Installing with LIP
 
