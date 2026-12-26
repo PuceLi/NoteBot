@@ -46,13 +46,7 @@ NoteBot 是一个可以加载的 NBS（Noteblock Studio）文件弹奏音符盒�
 
 在歌曲列表点击 **播放** 可以试听歌曲，无需进入世界
 
-### 备份与导入
-
-从顶部进入 **模组设置 → 模组数据** 可以备份或导入模组配置和歌曲
-
 ## 项目状态
-
-一部分功能仍处于测试状态，可以从 [Action](https://github.com/PuceLi/NoteBot/actions) 下载体验
 
 此模组目前仍有很多未知的问题，欢迎在 [Issue](https://github.com/PuceLi/NoteBot/issues) 中反馈
 

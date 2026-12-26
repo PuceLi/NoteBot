@@ -16,7 +16,7 @@ NoteBlockManager::NoteBlockManager() = default;
 NoteBlockManager::~NoteBlockManager() = default;
 
 void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const BlockPos& playerPos,
-                                           const Vec3& eyePos, int radius, bool ignoreDistanceLimit) {
+                                           const Vec3& eyePos, int radius) {
     std::lock_guard lock(mMutex);
     mNoteBlocks.clear();
     mNoteMapping.clear();
@@ -24,7 +24,7 @@ void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const Bloc
     mMappingDiagnostics = {};
     mLastNoteEventSerial = NoteBlockInteraction::noteEventSerial();
 
-    radius = std::clamp(radius, 1, ignoreDistanceLimit ? 32 : 6);
+    radius = std::clamp(radius, 1, 6);
     const int minY = std::max<int>(blockSource.getMinHeight(), playerPos.y - radius);
     const int maxY = std::min<int>(blockSource.getMaxHeight() - 1, playerPos.y + radius);
     std::unordered_set<ChunkPos> loadedChunks;
@@ -33,12 +33,10 @@ void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const Bloc
         for (int y = minY; y <= maxY; ++y) {
             for (int z = -radius; z <= radius; ++z) {
                 BlockPos pos(playerPos.x + x, y, playerPos.z + z);
-                if (!ignoreDistanceLimit) {
-                    const float dx = std::max({float(pos.x) - eyePos.x, 0.0f, eyePos.x - float(pos.x + 1)});
-                    const float dy = std::max({float(pos.y) - eyePos.y, 0.0f, eyePos.y - float(pos.y + 1)});
-                    const float dz = std::max({float(pos.z) - eyePos.z, 0.0f, eyePos.z - float(pos.z + 1)});
-                    if (dx * dx + dy * dy + dz * dz > 25.0f) continue;
-                }
+                const float dx = std::max({float(pos.x) - eyePos.x, 0.0f, eyePos.x - float(pos.x + 1)});
+                const float dy = std::max({float(pos.y) - eyePos.y, 0.0f, eyePos.y - float(pos.y + 1)});
+                const float dz = std::max({float(pos.z) - eyePos.z, 0.0f, eyePos.z - float(pos.z + 1)});
+                if (dx * dx + dy * dy + dz * dz > 25.0f) continue;
 
                 const ChunkPos chunk(pos);
                 if (!loadedChunks.contains(chunk)) {
@@ -68,7 +66,7 @@ void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const Bloc
 }
 
 void NoteBlockManager::mapSongToNoteBlocks(const Song& song, bool anyInstrument,
-                                           const NoteMap& noteMap, bool transposeOutOfRange) {
+                                           const NoteMap& noteMap, PitchConversion conversion) {
     std::lock_guard lock(mMutex);
     mNoteMapping.clear();
     mTargetPitches.clear();
@@ -76,12 +74,12 @@ void NoteBlockManager::mapSongToNoteBlocks(const Song& song, bool anyInstrument,
     std::map<std::pair<int, int>, size_t> assigned;
     std::map<std::tuple<bool, int, int>, int> required;
     std::vector<bool> used(mNoteBlocks.size(), false);
+    const PlaybackPitches pitches(song, conversion);
 
     for (const auto& [tick, note] : song.notesMap) {
         const int instrument = static_cast<int>(anyInstrument || note.customInstrument
             ? note.instrument : mapInstrument(note.sourceInstrumentId, note.instrument, noteMap));
-        const int pitch = transposeOutOfRange && !note.customInstrument
-            ? transposeNoteBlockPitch(note.noteLevel) : note.noteLevel;
+        const int pitch = pitches.pitchFor(note);
         const int requiredInstrument = note.customInstrument
             ? note.sourceInstrumentId
             : (anyInstrument ? -1 : instrument);
@@ -123,7 +121,7 @@ void NoteBlockManager::mapSongToNoteBlocks(const Song& song, bool anyInstrument,
         auto& block = mNoteBlocks[found->second];
         block.isTuned = block.pitch == pitch;
         auto& tickMappings = mNoteMapping[tick];
-        // Octave folding can make several simultaneous notes share one block.
+        // Pitch conversion can make several simultaneous notes share one block.
         if (std::none_of(tickMappings.begin(), tickMappings.end(),
                         [&block](const auto& mapping) { return mapping.blockPos == block.pos; }))
             tickMappings.push_back({block.pos, pitch, instrument});

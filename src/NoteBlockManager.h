@@ -35,9 +35,9 @@ public:
     ~NoteBlockManager();
 
     void scanNearbyNoteBlocks(BlockSource& blockSource, const BlockPos& playerPos,
-                              const Vec3& eyePos, int radius, bool ignoreDistanceLimit);
+                              const Vec3& eyePos, int radius);
     void mapSongToNoteBlocks(const Song& song, bool anyInstrument, const NoteMap& noteMap,
-                            bool transposeOutOfRange);
+                            PitchConversion conversion);
     void clear();
 
     void tick();

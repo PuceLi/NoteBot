@@ -7,7 +7,6 @@
 #include "ui/theme.h"
 #include "ll/api/Config.h"
 #include "mc/client/player/LocalPlayer.h"
-#include "mc/deps/shared_types/v1_26_20/block/NoteBlockInstrumentEnum.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <fmt/format.h>
@@ -50,10 +49,8 @@ bool clickedOutsideImGui() {
 std::string instrumentName(int value) {
     if (value < 0 || value >= static_cast<int>(Instrument::Size))
         return fmt::format(fmt::runtime(ui::translate(
-            "notebot.missing.unknown_instrument", "Unrecognized instrument ID {0}")), value);
-    const auto fallback = SharedTypes::v1_26_20::NoteBlockInstrumentEnum::noteBlockInstrumentToString(
-        static_cast<Instrument>(value));
-    auto name = ui::translate("notebot.instrument." + std::to_string(value), fallback);
+            "notebot.missing.unknown_instrument")), value);
+    auto name = ui::translate("notebot.instrument." + std::to_string(value));
     std::replace(name.begin(), name.end(), '_', ' ');
     return name;
 }
@@ -136,7 +133,7 @@ void NoteBotUI::setPlayer(NoteBotPlayer* player) {
                 nullptr, nullptr, SW_SHOWNORMAL)) <= 32) throw std::runtime_error("Cannot open backup folder");
         } catch (const std::exception& error) {
             mMeteorUI->dataTransferFailed = true;
-            mMeteorUI->dataTransferStatus = ui::format("notebot.data.failed", "Operation failed: {0}", error.what());
+            mMeteorUI->dataTransferStatus = ui::format("notebot.data.failed", error.what());
         }
     };
     actions.loadSong = [this](const fs::path& path) { mPlayer->loadSong(path); };
@@ -217,8 +214,8 @@ void NoteBotUI::syncMeteorSettingsFromConfig() {
     settings.polyphonic = config.polyphonic;
     settings.autoRotate = config.autoRotate;
     settings.autoPlay = config.autoPlay;
-    settings.transposeOutOfRange = config.transposeOutOfRange;
-    settings.ignoreDistanceLimit = config.ignoreDistanceLimit;
+    settings.pitchMode = static_cast<int>(config.pitchConversion.mode);
+    settings.foldRemainingPitches = config.pitchConversion.foldRemaining;
     settings.swingArm = config.swingArm;
     settings.checkNoteblocksAgainDelay = config.checkNoteblocksDelay;
     settings.renderText = config.renderText;
@@ -256,8 +253,7 @@ void NoteBotUI::applyMeteorSettings() {
     config.polyphonic = settings.polyphonic;
     config.autoRotate = settings.autoRotate;
     config.autoPlay = settings.autoPlay;
-    config.transposeOutOfRange = settings.transposeOutOfRange;
-    config.ignoreDistanceLimit = settings.ignoreDistanceLimit;
+    config.pitchConversion = {static_cast<PitchMode>(settings.pitchMode), settings.foldRemainingPitches};
     config.swingArm = settings.swingArm;
     config.checkNoteblocksDelay = settings.checkNoteblocksAgainDelay;
     config.renderText = settings.renderText;
@@ -321,14 +317,14 @@ void NoteBotUI::render() {
             for (const auto& note : diagnostics.missing) {
                 if (note.customInstrument) {
                     mMeteorUI->missingNotes.push_back(fmt::format(fmt::runtime(ui::translate(
-                        "notebot.missing.custom", "Custom instrument ID {0}, pitch {1}")),
+                        "notebot.missing.custom")),
                         note.instrument, note.pitch));
                 } else if (mPlayer->getConfig().mode == NoteBotConfig::NotebotMode::Auto)
                     mMeteorUI->missingNotes.push_back(fmt::format(fmt::runtime(ui::translate(
-                        "notebot.missing.pitch", "Pitch {0}")), note.pitch));
+                        "notebot.missing.pitch")), note.pitch));
                 else
                     mMeteorUI->missingNotes.push_back(fmt::format(fmt::runtime(ui::translate(
-                        "notebot.missing.instrument", "{0}, pitch {1}, NBS ID {2}")),
+                        "notebot.missing.instrument")),
                         instrumentName(note.instrument), note.pitch, note.sourceInstrumentId));
             }
         }
@@ -366,7 +362,7 @@ void NoteBotUI::startDataTransfer(ModDataTransfer::Kind kind, bool importing) {
         const char* titleKey = kind == ModDataTransfer::Kind::Config
             ? (importing ? "notebot.data.import_config" : "notebot.data.backup_config")
             : (importing ? "notebot.data.import_songs" : "notebot.data.backup_songs");
-        const auto title = ui::translate(titleKey, importing ? "Import ZIP Backup" : "Save ZIP Backup");
+        const auto title = ui::translate(titleKey);
         const auto titlePath = fs::path(std::u8string(title.begin(), title.end()));
         const auto* viewport = ImGui::GetMainViewport();
         const auto owner = viewport->PlatformHandleRaw ? viewport->PlatformHandleRaw : viewport->PlatformHandle;
@@ -376,11 +372,11 @@ void NoteBotUI::startDataTransfer(ModDataTransfer::Kind kind, bool importing) {
         mMeteorUI->dataTransferBusy = true;
         mMeteorUI->dataTransferFailed = false;
         mMeteorUI->dataTransferStatus = importing
-            ? ui::translate("notebot.data.importing", "Choose a ZIP backup to import...")
-            : ui::translate("notebot.data.backing_up", "Creating backup...");
+            ? ui::translate("notebot.data.importing")
+            : ui::translate("notebot.data.backing_up");
     } catch (const std::exception& error) {
         mMeteorUI->dataTransferFailed = true;
-        mMeteorUI->dataTransferStatus = ui::format("notebot.data.failed", "Operation failed: {0}", error.what());
+        mMeteorUI->dataTransferStatus = ui::format("notebot.data.failed", error.what());
     }
 }
 
@@ -391,7 +387,7 @@ void NoteBotUI::pollDataTransfer() {
     mMeteorUI->dataTransferBusy = false;
     mMeteorUI->dataTransferFailed = false;
     if (result->canceled) {
-        mMeteorUI->dataTransferStatus = ui::translate("notebot.data.canceled", "Canceled.");
+        mMeteorUI->dataTransferStatus = ui::translate("notebot.data.canceled");
         return;
     }
     try {
@@ -440,11 +436,11 @@ void NoteBotUI::pollDataTransfer() {
         const auto archiveName = result->archive.u8string();
         const std::string archive(archiveName.begin(), archiveName.end());
         mMeteorUI->dataTransferStatus = result->importing
-            ? ui::format("notebot.data.imported", "Imported: {0}", archive)
-            : ui::format("notebot.data.saved", "Backup saved: {0}", archive);
+            ? ui::format("notebot.data.imported", archive)
+            : ui::format("notebot.data.saved", archive);
     } catch (const std::exception& error) {
         mMeteorUI->dataTransferFailed = true;
-        mMeteorUI->dataTransferStatus = ui::format("notebot.data.failed", "Operation failed: {0}", error.what());
+        mMeteorUI->dataTransferStatus = ui::format("notebot.data.failed", error.what());
         NoteBot::getInstance().getSelf().getLogger().warn("Mod data operation failed: {}", error.what());
     }
 }
@@ -491,7 +487,7 @@ void NoteBotUI::renderNowPlaying() {
             const ImVec2 delta = ImGui::GetIO().MouseDelta;
             ImGui::SetWindowPos(ImVec2(pos.x + delta.x, pos.y + delta.y));
         }
-        const auto noSong = ui::translate("notebot.ui.no_song", "No song");
+        const auto noSong = ui::translate("notebot.ui.no_song");
         const char* title = display.songTitle.empty() ? noSong.c_str() : display.songTitle.c_str();
         const float titleX = titlePos.x + std::max(0.0f,
             (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(title).x) * 0.5f);

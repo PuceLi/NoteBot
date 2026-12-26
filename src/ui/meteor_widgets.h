@@ -178,6 +178,8 @@ inline void checkbox(const char* id, bool& value) {
     }
 }
 
+bool colorEditor(std::array<float, 4>& value, bool& rainbow, ImVec4 preview);
+
 inline void slider(const char* id, float& value, float minimum, float maximum, float width) {
     const auto p = ImGui::GetCursorScreenPos();
     const float height = theme::px(30), radius = theme::px(9);

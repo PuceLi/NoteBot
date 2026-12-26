@@ -89,7 +89,7 @@ void NotebotUi::setSongsDirectory(std::filesystem::path directory) {
 }
 
 void NotebotUi::reloadLayout() {
-    moduleLayoutLoaded_ = songsLayoutLoaded_ = colorLayoutLoaded_ = false;
+    moduleLayoutLoaded_ = songsLayoutLoaded_ = false;
     settingsWindow_.loaded = renderWindow_.loaded = false;
 }
 
@@ -105,14 +105,13 @@ void NotebotUi::resetLayout() {
     };
     reset("Notebot##module", 650, 660);
     reset("Notebot Songs##meteor", 416, 650);
-    reset("Select Color##meteor", 416, 650);
     reset("###notebot-render", 650, 660);
     reset("###mod-settings", 700, 620);
     for (auto* window : ImGui::GetCurrentContext()->Windows) {
         window->StateStorage.Clear();
         ImGui::SetScrollY(window, 0);
     }
-    moduleExpanded_ = songsExpanded_ = colorExpanded_ = true;
+    moduleExpanded_ = songsExpanded_ = true;
     generalExpanded_ = true;
     noteMapExpanded_ = false;
     reloadLayout();
@@ -122,10 +121,9 @@ void NotebotUi::resetLayout() {
 
 std::string NotebotUi::getStatus() const {
     if (!statusOverride.empty()) return statusOverride;
-    if (!songLoaded) return notebot::ui::translate("notebot.status.no_song", "No song loaded.");
-    if (playing) return notebot::ui::format("notebot.status.playing_song",
-        "Playing song. {0}/{1}", currentTick, lastTick);
-    return notebot::ui::translate("notebot.status.ready", "Ready.");
+    if (!songLoaded) return notebot::ui::translate("notebot.status.no_song");
+    if (playing) return notebot::ui::format("notebot.status.playing_song", currentTick, lastTick);
+    return notebot::ui::translate("notebot.status.ready");
 }
 
 void NotebotUi::draw() {
@@ -134,23 +132,21 @@ void NotebotUi::draw() {
     if (std::abs(ratio - 1.f) > .0001f) {
         moduleExpandedWidth_ *= ratio; moduleExpandedHeight_ *= ratio;
         songsExpandedWidth_ *= ratio; songsExpandedHeight_ *= ratio;
-        colorExpandedWidth_ *= ratio; colorExpandedHeight_ *= ratio;
         settingsWindow_.expandedHeight *= ratio; renderWindow_.expandedHeight *= ratio;
         layoutScale_ = appearance.scale;
     }
-    if (showModule || showSongs || editingColor_ >= 0) {
+    if (showModule || showSongs) {
         const int previousTab = selectedTopTab_;
         ImGui::BeginDisabled(dataTransferBusy);
         drawTopBar(selectedTopTab_);
         ImGui::EndDisabled();
         if (previousTab != selectedTopTab_) {
             binding_ = BindTarget::None;
-            editingColor_ = -1;
         }
     }
-    if (editingColor_ >= 0) { drawColorEditor(); return; }
     if ((showModule || showSongs) && (selectedTopTab_ == 1 || selectedTopTab_ == 2)) {
-        if (!dataTransferBusy && !isBindingKey() && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        if (!dataTransferBusy && !isBindingKey() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+            ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             selectedTopTab_ = 0;
             return;
         }
@@ -192,7 +188,7 @@ void NotebotUi::drawSongs() {
             songsExpandedWidth_ = ImGui::GetWindowSize().x;
             songsExpandedHeight_ = ImGui::GetWindowSize().y;
         }
-        const auto songsTitle = notebot::ui::translate("notebot.ui.songs_title", "Notebot Songs");
+        const auto songsTitle = notebot::ui::translate("notebot.ui.songs_title");
         header(songsTitle.c_str(), songsExpanded_);
         if (wasExpanded && !songsExpanded_) {
             ImGui::SetWindowSize(ImVec2(songsExpandedWidth_, headerHeight));
@@ -204,7 +200,7 @@ void NotebotUi::drawSongs() {
             ImGui::BeginGroup();
             const float contentWidth = std::max(theme::px(200), ImGui::GetContentRegionAvail().x - theme::px(8));
             const float halfButtonWidth = (contentWidth - theme::px(3)) / 2;
-            const auto randomSong = notebot::ui::translate("notebot.ui.random_song", "Random Song");
+            const auto randomSong = notebot::ui::translate("notebot.ui.random_song");
             if (meteorButton(randomSong.c_str(), halfButtonWidth)) {
                 if (!songFiles_.empty() && actions.loadSong) {
                     static std::mt19937 rng(std::random_device{}());
@@ -215,9 +211,9 @@ void NotebotUi::drawSongs() {
                 }
             }
             ImGui::SameLine(0, theme::px(3));
-            const auto refresh = notebot::ui::translate("notebot.ui.refresh", "Refresh");
+            const auto refresh = notebot::ui::translate("notebot.ui.refresh");
             if (meteorButton(refresh.c_str(), halfButtonWidth)) refreshSongs();
-            const auto openFolder = notebot::ui::translate("notebot.ui.open_song_folder", "Open Song Folder");
+            const auto openFolder = notebot::ui::translate("notebot.ui.open_song_folder");
             if (meteorButton(openFolder.c_str(), contentWidth)) {
                 std::error_code error;
                 if (!std::filesystem::exists(songsDirectory_, error))
@@ -231,7 +227,7 @@ void NotebotUi::drawSongs() {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(kPad, kPad));
             ImGui::SetNextItemWidth(contentWidth);
             if (focusSearch_) { ImGui::SetKeyboardFocusHere(); focusSearch_ = false; }
-            const auto searchHint = notebot::ui::translate("notebot.ui.search_hint", "Search for the songs...");
+            const auto searchHint = notebot::ui::translate("notebot.ui.search_hint");
             if (ImGui::InputTextWithHint("##song-search", searchHint.c_str(), searchBuffer_, sizeof(searchBuffer_))) filter_ = searchBuffer_;
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { searchBuffer_[0] = '\0'; filter_.clear(); }
             ImGui::PopStyleVar(2);
@@ -248,8 +244,8 @@ void NotebotUi::drawSongs() {
             const float listHeight = std::max(theme::px(28), ImGui::GetContentRegionAvail().y - theme::px(8));
             ImGui::BeginChild("##songs", ImVec2(contentWidth, listHeight), false,
                               ImGuiWindowFlags_NoScrollbar);
-            const auto load = notebot::ui::translate("notebot.ui.load", "Load");
-            const auto preview = notebot::ui::translate("notebot.ui.preview", "Preview");
+            const auto load = notebot::ui::translate("notebot.ui.load");
+            const auto preview = notebot::ui::translate("notebot.ui.preview");
             for (const auto& path : visibleSongs) {
                     separator(contentWidth);
                     const std::string filename = utf8(path.filename());
@@ -273,12 +269,11 @@ void NotebotUi::drawSongs() {
                     ImGui::PopID();
             }
             if (!exists) {
-                const auto missingFolder = notebot::ui::translate("notebot.ui.song_folder_missing",
-                    "Song folder is missing.");
+                const auto missingFolder = notebot::ui::translate("notebot.ui.song_folder_missing");
                 ImGui::TextUnformatted(missingFolder.c_str());
             }
             if (visibleSongs.empty()) {
-                const auto empty = notebot::ui::translate("notebot.ui.no_songs", "No songs found.");
+                const auto empty = notebot::ui::translate("notebot.ui.no_songs");
                 ImGui::SetCursorPosX((contentWidth - ImGui::CalcTextSize(empty.c_str()).x) / 2.0f);
                 ImGui::TextUnformatted(empty.c_str());
             }

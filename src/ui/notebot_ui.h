@@ -20,8 +20,8 @@ struct NotebotSettings {
     bool polyphonic = true;
     bool autoRotate = true;
     bool autoPlay = false;
-    bool transposeOutOfRange = true;
-    bool ignoreDistanceLimit = false;
+    int pitchMode = static_cast<int>(notebot::PitchMode::FoldNotes);
+    bool foldRemainingPitches = false;
     bool swingArm = true;
     int checkNoteblocksAgainDelay = 1;
     bool renderText = true;
@@ -137,18 +137,12 @@ private:
     bool noteMapExpanded_ = false;
     enum class BindTarget { None, Interface, Playback };
     BindTarget binding_ = BindTarget::None;
-    int editingColor_ = -1;
-    bool colorExpanded_ = true;
-    bool colorLayoutLoaded_ = false;
-    float colorExpandedWidth_ = 416.0f;
-    float colorExpandedHeight_ = 650.0f;
     std::chrono::steady_clock::time_point lastRainbowUpdate_{};
     bool focusSearch_ = true;
     void drawModSettings();
     void drawRender();
     void drawSongs();
     void drawModule();
-    void drawColorEditor();
 };
 
 } // namespace meteor

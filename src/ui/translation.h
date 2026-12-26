@@ -27,16 +27,16 @@ inline std::string_view minecraftLocaleCode() {
     return "en_US";
 }
 
-inline std::string translate(std::string_view key, std::string_view fallback) {
+inline std::string translate(std::string_view key) {
     const auto& i18n = ll::i18n::getInstance();
     auto value = i18n.get(key, minecraftLocaleCode());
     if (value.empty() || value == key) value = i18n.get(key, "en_US");
-    return value.empty() || value == key ? std::string(fallback) : std::string(value);
+    return value.empty() || value == key ? std::string(key) : std::string(value);
 }
 
 template <typename... Args>
-inline std::string format(std::string_view key, std::string_view fallback, Args&&... args) {
-    return fmt::format(fmt::runtime(translate(key, fallback)), std::forward<Args>(args)...);
+inline std::string format(std::string_view key, Args&&... args) {
+    return fmt::format(fmt::runtime(translate(key)), std::forward<Args>(args)...);
 }
 
 } // namespace notebot::ui

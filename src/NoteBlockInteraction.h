@@ -24,6 +24,8 @@ public:
 
     static void setRenderRotation(LocalPlayer* player, const Vec2& rotation);
     static std::optional<ModelRotation> getRenderRotation(LocalPlayer* player);
+    static std::optional<ModelRotation> getLocalModelRotation(
+        LocalPlayer* player, ModelRotation previous, ModelRotation current, float frameAlpha);
     static void clearRenderRotation();
 
     static bool tuneNoteBlock(LocalPlayer* player, const BlockPos& pos, bool swingArm = true);

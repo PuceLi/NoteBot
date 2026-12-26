@@ -46,13 +46,7 @@ Under **General**, you can configure **Concurrent Tune Blocks** to tune multiple
 
 Click **Preview** in the song list to preview a song without entering a world.
 
-### Backup and Import
-
-Open **Mod Settings → Mod Data** from the top menu to back up or import mod configurations and songs.
-
 ## Project Status
-
-Some features are currently in testing. Download available via [Action](https://github.com/PuceLi/NoteBot/actions).
 
 This mod still has many unknown issues; feel free to report them in [Issues](https://github.com/PuceLi/NoteBot/issues).
 
