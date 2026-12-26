@@ -2,12 +2,12 @@
 #include "ll/api/service/Bedrock.h"
 #include "ll/api/memory/Hook.h"
 #include "mc/client/game/ClientInstance.h"
-#include "mc/client/options/IOptionRegistry.h"
+#include "mc/client/player/LocalPlayer.h"
+#include "mc/entity/components/SyncedClientOptionsComponent.h"
 #include "mc/client/renderer/game/LevelRendererPlayer.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/client/renderer/Tessellator.h"
 #include "mc/client/renderer/RenderMaterialGroup.h"
-#include "mc/client/renderer/SupplementaryFieldAutoGenerationMode.h"
 #include "mc/client/gui/screens/ScreenContext.h"
 #include "mc/deps/renderer/Camera.h"
 #include "mc/deps/core_graphics/enums/PrimitiveMode.h"
@@ -18,7 +18,6 @@
 #include "mc/deps/core_graphics/enums/RenderState.h"
 #include "mc/deps/minecraft_renderer/resources/ClientTexture.h"
 #include "mc/deps/minecraft_renderer/resources/ServerTexture.h"
-#include "mc/deps/minecraft_renderer/resources/OffscreenCaptureDescription.h"
 #include "mc/deps/core/string/HashedString.h"
 #include <imgui.h>
 #include <glm/glm.hpp>
@@ -187,7 +186,7 @@ void buildOverlayMesh(ScreenContext& screen, const WorldOverlayState& overlay, O
         }
         if (cache.faceVertices > 0) {
             cache.faces.emplace(batch.end(Tessellator::UploadMode::Buffered, "NoteBot block faces",
-                                          SupplementaryFieldAutoGenerationMode{}));
+                                          Tessellator::SupplementaryFieldAutoGenerationMode::None));
         }
     }
 
@@ -217,12 +216,11 @@ void buildOverlayMesh(ScreenContext& screen, const WorldOverlayState& overlay, O
             cache.lineVertices += verticesPerBlock;
         }
         cache.lines.emplace(batch.end(Tessellator::UploadMode::Buffered, "NoteBot block outlines",
-                                      SupplementaryFieldAutoGenerationMode{}));
+                                      Tessellator::SupplementaryFieldAutoGenerationMode::None));
     }
 }
 
 void renderWorldBoxes(BaseActorRenderContext& context) {
-    if (!context.mImpl) return;
     WorldOverlayState overlay;
     {
         std::lock_guard lock(outlineMutex);
@@ -240,9 +238,10 @@ void renderWorldBoxes(BaseActorRenderContext& context) {
         buildOverlayMesh(screen, overlay, cache);
     }
 
-    auto clientRef = ll::service::getClientInstance();
-    const bool fancy = clientRef.has_value() &&
-                       clientRef.value().getOptions().getGraphicsMode() == GraphicsMode::Fancy;
+    auto* player = context.mClientInstance.getLocalPlayer();
+    if (!player) return;
+    const auto options = player->getEntityContext().tryGetComponent<SyncedClientOptionsComponent>();
+    const bool fancy = options && options->mGraphicsMode == GraphicsMode::Fancy;
     mce::MaterialPtr faceMaterial(fancy ? mce::RenderMaterialGroup::switchable()
                                         : mce::RenderMaterialGroup::common(),
                                   HashedString{fancy ? "holo_hand_pointer" : "lightning"});
@@ -250,7 +249,7 @@ void renderWorldBoxes(BaseActorRenderContext& context) {
         faceMaterial = mce::MaterialPtr(mce::RenderMaterialGroup::common(), HashedString{"lightning"});
     }
 
-    const Vec3 camera = context.mImpl->mCameraPosition;
+    const Vec3& camera = context.getCameraPosition();
     auto ref = screen.camera.worldMatrixStack->push(false);
     ref.stack->_isDirty = true;
     constexpr float towardEye = 0.997f;
@@ -261,11 +260,11 @@ void renderWorldBoxes(BaseActorRenderContext& context) {
                              glm::vec3{towardEye});
     if (cache.faces && faceMaterial.mRenderMaterialInfoPtr) {
         cache.faces->renderMesh(screen, faceMaterial, gsl::span<mce::ClientTexture const*>{}, 0,
-                                cache.faceVertices, OffscreenCaptureDescription{}, nullptr);
+                                cache.faceVertices, context.mOffscreenCaptureDescription.get(), nullptr);
     }
     if (cache.lines && faceMaterial.mRenderMaterialInfoPtr) {
         cache.lines->renderMesh(screen, faceMaterial, gsl::span<mce::ClientTexture const*>{}, 0,
-                                cache.lineVertices, OffscreenCaptureDescription{}, nullptr);
+                                cache.lineVertices, context.mOffscreenCaptureDescription.get(), nullptr);
     }
     ref.stack->_isDirty = true;
     if (ref.stack->sortOrigin->has_value() &&
@@ -325,8 +324,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     BaseActorRenderContext& context
 ) {
     origin(context);
-    if (!context.mImpl) return;
-    const Vec3 position = context.mImpl->mCameraPosition;
+    const Vec3& position = context.getCameraPosition();
     if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)) return;
     {
         std::lock_guard lock(cameraMutex);

@@ -47,7 +47,7 @@ bool clickedOutsideImGui() {
 }
 
 std::string instrumentName(int value) {
-    if (value < 0 || value >= static_cast<int>(Instrument::Size))
+    if (value < 0 || value >= static_cast<int>(Instrument::Count))
         return fmt::format(fmt::runtime(ui::translate(
             "notebot.missing.unknown_instrument")), value);
     auto name = ui::translate("notebot.instrument." + std::to_string(value));

@@ -40,7 +40,7 @@ void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const Bloc
 
                 const ChunkPos chunk(pos);
                 if (!loadedChunks.contains(chunk)) {
-                    if (!blockSource.hasChunk(chunk, false)) continue;
+                    if (!blockSource.getChunk(chunk)) continue;
                     loadedChunks.insert(chunk);
                 }
 

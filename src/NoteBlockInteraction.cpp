@@ -9,7 +9,6 @@
 #include "mc/world/level/ChunkPos.h"
 #include "mc/world/actor/ActorSwingSource.h"
 #include "mc/world/gamemode/GameMode.h"
-#include "mc/world/item/HandSlot.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -255,11 +254,11 @@ bool NoteBlockInteraction::tuneNoteBlock(LocalPlayer* player, const BlockPos& po
     if (!isNoteBlock(blockSource, pos)) return false;
 
     if (!player->mGameMode) return false;
-    if (!player->mGameMode->buildBlock(pos, 1, HandSlot::Mainhand, false)) return false;
+    if (!player->mGameMode->buildBlock(pos, 1, false)) return false;
 
     // 挥手
     if (swingArm) {
-        player->swing(ActorSwingSource::Interact, HandSlot::Mainhand);
+        player->swing(ActorSwingSource::Interact);
     }
 
     return true;
@@ -284,14 +283,14 @@ bool NoteBlockInteraction::playNoteBlock(LocalPlayer* player, const BlockPos& po
 
     // 挥手
     if (swingArm) {
-        player->swing(ActorSwingSource::Attack, HandSlot::Mainhand);
+        player->swing(ActorSwingSource::Attack);
     }
 
     return true;
 }
 
 int NoteBlockInteraction::getNoteBlockPitch(BlockSource& blockSource, const BlockPos& pos) {
-    if (!blockSource.hasChunk(ChunkPos(pos), false)) return -1;
+    if (!blockSource.getChunk(ChunkPos(pos))) return -1;
     auto* blockActor = blockSource.getBlockEntity(pos);
     if (!blockActor || blockActor->getType() != BlockActorType::Music) return -1;
 
@@ -301,7 +300,7 @@ int NoteBlockInteraction::getNoteBlockPitch(BlockSource& blockSource, const Bloc
 }
 
 bool NoteBlockInteraction::isNoteBlock(BlockSource& blockSource, const BlockPos& pos) {
-    if (!blockSource.hasChunk(ChunkPos(pos), false)) return false;
+    if (!blockSource.getChunk(ChunkPos(pos))) return false;
     const Block& block = blockSource.getBlock(pos);
     const auto& name = block.getTypeName();
     return name == "minecraft:noteblock" || name == "minecraft:note_block";

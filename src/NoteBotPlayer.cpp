@@ -5,8 +5,8 @@
 #include "ll/api/service/Bedrock.h"
 #include "mc/client/game/ClientInstance.h"
 #include "mc/client/player/LocalPlayer.h"
-#include "mc/client/sound/SoundEngine.h"
-#include "mc/deps/shared_types/v1_26_20/block/NoteBlockInstrumentEnum.h"
+#include "mc/client/multiplayer/MultiPlayerLevel.h"
+#include "mc/deps/audio/SoundPlayerInterface.h"
 #include "mc/world/level/BlockSource.h"
 #include "mc/world/level/GameType.h"
 #include "mc/world/level/Level.h"
@@ -63,14 +63,13 @@ std::string_view previewSoundName(Instrument instrument) {
     case Instrument::Dragon:
     case Instrument::WitherSkeleton:
     case Instrument::Piglin:
-    case Instrument::None:
-    case Instrument::Size: return {};
+    case Instrument::Count: return {};
     }
     return {};
 }
 
 std::string instrumentName(int instrument) {
-    if (instrument < 0 || instrument >= static_cast<int>(Instrument::Size))
+    if (instrument < 0 || instrument >= static_cast<int>(Instrument::Count))
         return ui::format("notebot.missing.unknown_instrument", instrument);
     auto name = ui::translate("notebot.instrument." + std::to_string(instrument));
     std::replace(name.begin(), name.end(), '_', ' ');
@@ -202,22 +201,23 @@ void NoteBotPlayer::stopInternal() {
 }
 
 void NoteBotPlayer::updatePreviewSounds(bool stopAll) {
+    if (mPreviewSoundHandles.empty()) return;
     auto clientRef = ll::service::getClientInstance();
-    auto* client = clientRef ? &*clientRef : nullptr;
-    if (!client) {
+    auto* level = clientRef ? clientRef->getLevel() : nullptr;
+    if (!level) {
         mPreviewSoundHandles.clear();
         return;
     }
 
-    auto& soundEngine = *client->getSoundEngine();
+    auto soundPlayer = level->getSoundPlayer();
     if (stopAll) {
-        for (const uint64 handle : mPreviewSoundHandles) soundEngine.stop(handle);
+        for (const uint64 handle : mPreviewSoundHandles) soundPlayer->stop(handle);
         mPreviewSoundHandles.clear();
         return;
     }
 
-    std::erase_if(mPreviewSoundHandles, [&soundEngine](uint64 handle) {
-        return !soundEngine.isPlayingSound(handle);
+    std::erase_if(mPreviewSoundHandles, [&soundPlayer](uint64 handle) {
+        return !soundPlayer->isPlayingSound(handle);
     });
 }
 
@@ -704,7 +704,7 @@ void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
     auto* client = clientRef ? &*clientRef : nullptr;
     if (!client) return;
 
-    auto& soundEngine = *client->getSoundEngine();
+    auto* level = client->getLevel();
     const float volume = 2.0f;
     if (mNextChordNote == 0) {
         mPreviewChord.clear();
@@ -723,7 +723,12 @@ void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
         const int convertedPitch = mPreviewPitches->pitchFor(note);
         const float pitch = std::pow(2.0f, (static_cast<float>(convertedPitch) - 12.0f) / 12.0f);
         const std::string soundName(sound);
-        mPreviewSoundHandles.push_back(soundEngine.playUI(soundName, volume, pitch));
+        if (level) {
+            mPreviewSoundHandles.push_back(level->getSoundPlayer()->playUI(soundName, volume, pitch));
+        } else {
+            // The 26.20 menu exposes only the fire-and-forget UI sound API.
+            client->playUI(soundName, volume, pitch);
+        }
         return true;
     });
 }

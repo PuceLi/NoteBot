@@ -4,7 +4,8 @@
 #include "ll/api/i18n/I18n.h"
 #include "ll/api/service/TargetedBedrock.h"
 #include "mc/client/game/ClientInstance.h"
-#include "mc/client/options/IOptionRegistry.h"
+#include "mc/locale/I18n.h"
+#include "mc/locale/Localization.h"
 
 #include <fmt/format.h>
 #include <string>
@@ -21,7 +22,7 @@ inline std::string_view minecraftLocaleCode() {
     }
     const auto client = ll::service::getClientInstance();
     if (!client) return "en_US";
-    const auto language = client->getOptions().getLanguage();
+    const auto language = ::getI18n().getCurrentLanguage()->getLanguageCode();
     if (language == "zh" || language.starts_with("zh_") || language.starts_with("zh-"))
         return "zh_CN";
     return "en_US";

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mc/deps/shared_types/v1_26_20/block/NoteBlockInstrument.h"
+#include "mc/world/level/block/NoteBlockInstrument.h"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -10,7 +10,7 @@
 
 namespace notebot {
 
-using Instrument = SharedTypes::v1_26_20::NoteBlockInstrument;
+using Instrument = ::NoteBlockInstrument;
 
 inline constexpr size_t kMappedInstrumentCount =
     static_cast<size_t>(Instrument::TrumpetOxidized) + 1;

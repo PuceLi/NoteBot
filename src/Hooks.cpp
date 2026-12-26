@@ -26,10 +26,10 @@
 #include "mc/network/packet/BlockEventPacket.h"
 #include "mc/network/packet/MovePlayerPacket.h"
 #include "mc/network/packet/PlayerAuthInputPacket.h"
+#include "mc/world/inventory/transaction/ItemUseInventoryTransaction.h"
 
 #include <imgui.h>
 #include <array>
-#include <variant>
 
 namespace notebot {
 
@@ -281,16 +281,16 @@ LL_TYPE_INSTANCE_HOOK(
         }
     }
     if (debugBlockEvents && packet.getId() == MinecraftPacketIds::InventoryTransaction) {
-        auto& inventoryPacket = static_cast<InventoryTransactionPacket&>(packet);
-        if (auto* use = std::get_if<ItemUseInventoryTransaction>(&inventoryPacket.mVariantTransaction.get())) {
-            if (use->mActionType == ItemUseInventoryTransaction::ActionType::Use) {
-                const auto& pos = use->mPos.get();
+        const auto& transaction = static_cast<const InventoryTransactionPacket&>(packet).mTransaction.get();
+        if (transaction && transaction->mType == ComplexInventoryTransaction::Type::ItemUseTransaction) {
+            const auto& use = static_cast<const ItemUseInventoryTransaction&>(*transaction);
+            if (use.mActionType == ItemUseInventoryTransaction::ActionType::Use) {
+                const auto& pos = use.mPos.get();
                 NoteBot::getInstance().getSelf().getLogger().info(
-                    "BlockUse packet: pos=({},{},{}), face={}, slot={}, hand={}, target={}, itemCount={}, trigger={}, predicted={}",
-                    pos.x, pos.y, pos.z, use->mFace, use->mSlot,
-                    static_cast<int>(use->mHand), use->mTargetBlockId,
-                    use->mItem.get().mStackSize, static_cast<int>(use->mTriggerType),
-                    static_cast<int>(use->mClientPredictedResult)
+                    "BlockUse packet: pos=({},{},{}), face={}, slot={}, target={}, itemCount={}, trigger={}, predicted={}",
+                    pos.x, pos.y, pos.z, use.mFace, use.mSlot, use.mTargetBlockId,
+                    use.mItem.get().mStackSize, static_cast<int>(use.mTriggerType),
+                    static_cast<int>(use.mClientPredictedResult)
                 );
             }
         }
