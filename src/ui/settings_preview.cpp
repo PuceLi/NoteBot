@@ -68,23 +68,7 @@ void color(const char* key, notebot::UiAppearance& appearance, notebot::UiColor 
     const auto row = beginRow(translate(key));
     auto& value = appearance.color(colorKey);
     auto& rainbow = appearance.rainbowColors[static_cast<size_t>(colorKey)];
-    const auto p = ImGui::GetCursorScreenPos();
-    const float size = theme::px(32);
-    ImGui::InvisibleButton("##color", ImVec2(size, size));
-    const bool swatchClicked = widgets::clicked();
-    ImGui::RenderColorRectWithAlphaCheckerboard(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size, p.y + size),
-        ImGui::ColorConvertFloat4ToU32(theme::rgba(appearance, colorKey)), 1.f, theme::px(8), ImVec2(0, 0));
-    ImGui::SameLine(0, widgets::gap());
-    if (action("preview.Edit", theme::px(46)) || swatchClicked) ImGui::OpenPopup("##picker");
-    if (ImGui::BeginPopup("##picker", ImGuiWindowFlags_NoScrollbar)) {
-        ImGui::SetNextItemWidth(theme::px(220));
-        ImGui::ColorPicker4("##rgba", value.data(), ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf);
-        widgets::checkbox("##rainbow", rainbow);
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(notebot::ui::translate("notebot.ui.rainbow").c_str());
-        ImGui::EndPopup();
-    }
+    widgets::colorEditor(value, rainbow, theme::rgba(appearance, colorKey));
     if (finishRow(row)) { value = notebot::UiAppearance{}.color(colorKey); rainbow = false; }
     ImGui::PopID();
 }

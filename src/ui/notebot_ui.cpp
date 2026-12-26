@@ -89,7 +89,7 @@ void NotebotUi::setSongsDirectory(std::filesystem::path directory) {
 }
 
 void NotebotUi::reloadLayout() {
-    moduleLayoutLoaded_ = songsLayoutLoaded_ = colorLayoutLoaded_ = false;
+    moduleLayoutLoaded_ = songsLayoutLoaded_ = false;
     settingsWindow_.loaded = renderWindow_.loaded = false;
 }
 
@@ -105,14 +105,13 @@ void NotebotUi::resetLayout() {
     };
     reset("Notebot##module", 650, 660);
     reset("Notebot Songs##meteor", 416, 650);
-    reset("Select Color##meteor", 416, 650);
     reset("###notebot-render", 650, 660);
     reset("###mod-settings", 700, 620);
     for (auto* window : ImGui::GetCurrentContext()->Windows) {
         window->StateStorage.Clear();
         ImGui::SetScrollY(window, 0);
     }
-    moduleExpanded_ = songsExpanded_ = colorExpanded_ = true;
+    moduleExpanded_ = songsExpanded_ = true;
     generalExpanded_ = true;
     noteMapExpanded_ = false;
     reloadLayout();
@@ -133,23 +132,21 @@ void NotebotUi::draw() {
     if (std::abs(ratio - 1.f) > .0001f) {
         moduleExpandedWidth_ *= ratio; moduleExpandedHeight_ *= ratio;
         songsExpandedWidth_ *= ratio; songsExpandedHeight_ *= ratio;
-        colorExpandedWidth_ *= ratio; colorExpandedHeight_ *= ratio;
         settingsWindow_.expandedHeight *= ratio; renderWindow_.expandedHeight *= ratio;
         layoutScale_ = appearance.scale;
     }
-    if (showModule || showSongs || editingColor_ >= 0) {
+    if (showModule || showSongs) {
         const int previousTab = selectedTopTab_;
         ImGui::BeginDisabled(dataTransferBusy);
         drawTopBar(selectedTopTab_);
         ImGui::EndDisabled();
         if (previousTab != selectedTopTab_) {
             binding_ = BindTarget::None;
-            editingColor_ = -1;
         }
     }
-    if (editingColor_ >= 0) { drawColorEditor(); return; }
     if ((showModule || showSongs) && (selectedTopTab_ == 1 || selectedTopTab_ == 2)) {
-        if (!dataTransferBusy && !isBindingKey() && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        if (!dataTransferBusy && !isBindingKey() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
+            ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             selectedTopTab_ = 0;
             return;
         }
