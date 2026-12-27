@@ -8,6 +8,8 @@ NoteBot is a client-side feature that automatically plays songs by tuning and hi
   <img src="preview.png" alt="NoteBot" style="max-width: 100%; height: auto;">
 </p>
 
+> **TIP:** [AudioFix](https://github.com/PuceLi/AudioFix) (Highly recommended, **Windows** only): Raises MCBE's FMOD audio channel and FADPCM decoder limits to prevent note block sounds from being stolen or cut off during heavy simultaneous playback.
+
 ---
 
 ## Installation
