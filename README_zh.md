@@ -8,6 +8,8 @@ NoteBot 是一个可以加载的 NBS（Noteblock Studio）文件弹奏音符盒�
   <img src="preview.png" alt="NoteBot" style="max-width: 100%; height: auto;">
 </p>
 
+> **TIP:** [AudioFix](https://github.com/PuceLi/AudioFix) （强烈推荐，仅限 **Windows**）：提高 MCBE 的 FMOD 音频通道与 FADPCM 解码器上限 彻底解决音符盒高并发播放时声音被抢占/吞音的问题
+
 ---
 
 ## 安装
