@@ -265,19 +265,22 @@ bool NoteBlockInteraction::tuneNoteBlock(LocalPlayer* player, const BlockPos& po
     return true;
 }
 
-bool NoteBlockInteraction::playNoteBlock(LocalPlayer* player, const BlockPos& pos, bool swingArm) {
-    if (!player) return false;
+static int pitchInLoadedChunk(BlockSource& blockSource, const BlockPos& pos) {
+    auto* blockActor = blockSource.getBlockEntity(pos);
+    if (!blockActor || blockActor->getType() != BlockActorType::Music) return -1;
 
-    BlockSource& blockSource = player->getDimensionBlockSource();
+    if (const auto eventPitch = NoteBlockInteraction::noteEventPitch(pos, 0)) return *eventPitch;
+    return static_cast<const NoteBlockActor*>(blockActor)->mNote;
+}
 
-    // 检查是否是音符盒
-    if (!isNoteBlock(blockSource, pos)) return false;
+bool NoteBlockInteraction::playNoteBlock(LocalPlayer* player, const BlockPos& pos, int requiredPitch,
+                                         bool swingArm, bool rotate) {
+    if (!player || !player->mGameMode || !player->mGameMode->mMessenger) return false;
+    auto& blockSource = player->getDimensionBlockSource();
+    if (!isNoteBlock(blockSource, pos) || pitchInLoadedChunk(blockSource, pos) != requiredPitch)
+        return false;
 
-    // 获取音符盒的音高
-    int note = getNoteBlockPitch(blockSource, pos);
-    if (note < 0) return false;
-
-    if (!player->mGameMode || !player->mGameMode->mMessenger) return false;
+    if (rotate) setRenderRotation(player, calculateRotation(player->getPosition(), pos));
     auto* messenger = player->mGameMode->mMessenger.get();
     messenger->sendStartDestroyBlock(pos, 0);
     messenger->sendStopDestroyBlock(pos, 0.0f);
@@ -292,12 +295,7 @@ bool NoteBlockInteraction::playNoteBlock(LocalPlayer* player, const BlockPos& po
 
 int NoteBlockInteraction::getNoteBlockPitch(BlockSource& blockSource, const BlockPos& pos) {
     if (!blockSource.hasChunk(ChunkPos(pos), false)) return -1;
-    auto* blockActor = blockSource.getBlockEntity(pos);
-    if (!blockActor || blockActor->getType() != BlockActorType::Music) return -1;
-
-    if (const auto eventPitch = noteEventPitch(pos, 0)) return *eventPitch;
-    auto* noteBlockActor = static_cast<const NoteBlockActor*>(blockActor);
-    return noteBlockActor->mNote;
+    return pitchInLoadedChunk(blockSource, pos);
 }
 
 bool NoteBlockInteraction::isNoteBlock(BlockSource& blockSource, const BlockPos& pos) {

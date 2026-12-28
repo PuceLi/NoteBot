@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <cmath>
 #include <string_view>
-#include <unordered_set>
 
 namespace notebot {
 namespace {
@@ -202,6 +201,7 @@ void NoteBotPlayer::stopInternal() {
 }
 
 void NoteBotPlayer::updatePreviewSounds(bool stopAll) {
+    if (mPreviewSoundHandles.empty()) return;
     auto clientRef = ll::service::getClientInstance();
     auto* client = clientRef ? &*clientRef : nullptr;
     if (!client) {
@@ -273,13 +273,12 @@ void NoteBotPlayer::reset() {
 
 void NoteBotPlayer::prepareTuneTargets() {
     mTuneTargets.clear();
-    std::unordered_set<BlockPos, BlockPosHash> assigned;
-    for (const auto& [tick, mappings] : mNoteBlockManager.getNoteMapping()) {
-        for (const auto& mapping : mappings) {
-            if (assigned.insert(mapping.blockPos).second) {
-                mTuneTargets.push_back({mapping.blockPos, mapping.requiredPitch, 0});
-            }
-        }
+    const auto targets = mNoteBlockManager.getMappedBlocks();
+    mTuneTargets.reserve(targets.size());
+    mTickMappings.reserve(targets.size());
+    mPlayedBlocks.reserve(targets.size());
+    for (const auto& mapping : targets) {
+        mTuneTargets.push_back({mapping.blockPos, mapping.requiredPitch, 0});
     }
     mTuneIndex = 0;
     mTunePasses = 0;
@@ -457,7 +456,20 @@ void NoteBotPlayer::tickTuning() {
 
 void NoteBotPlayer::tick() {
     tickInternal();
+    refreshPlaybackOverlay();
     publishDisplayState();
+}
+
+void NoteBotPlayer::refreshPlaybackOverlay() {
+    if (mStage != Stage::Playing || !mIsPlaying || mPreviewMode ||
+        mWorldPaused.load(std::memory_order_acquire) || (!mConfig.renderBoxes && !mConfig.renderText)) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < mNextPitchRefreshTime) return;
+    auto client = ll::service::getClientInstance();
+    auto* player = client ? client->getLocalPlayer() : nullptr;
+    if (!player) return;
+    mNoteBlockManager.refreshPitches(player->getDimensionBlockSource());
+    mNextPitchRefreshTime = now + std::chrono::milliseconds(100);
 }
 
 void NoteBotPlayer::tickInternal() {
@@ -590,16 +602,12 @@ void NoteBotPlayer::tickInternal() {
         }
     }
 
-    const auto pitchRefreshNow = std::chrono::steady_clock::now();
     const bool activeBlockPlayback = mStage == Stage::Playing && mIsPlaying && !mPreviewMode;
-    if (!mPreviewMode && mStage != Stage::Error &&
-        (!activeBlockPlayback || pitchRefreshNow >= mNextPitchRefreshTime)) {
+    if (!mPreviewMode && mStage != Stage::Error && !activeBlockPlayback) {
         if (auto clientRef = ll::service::getClientInstance(); clientRef) {
             if (auto* player = clientRef->getLocalPlayer();
                 player && !player->getLevel().getSimPaused()) {
                 mNoteBlockManager.refreshPitches(player->getDimensionBlockSource());
-                if (activeBlockPlayback)
-                    mNextPitchRefreshTime = pitchRefreshNow + std::chrono::milliseconds(100);
             }
         }
     }
@@ -673,6 +681,7 @@ void NoteBotPlayer::tickInternal() {
     }
     if (ticksToPlay == 0) return;
 
+    mPlayedBlocks.clear();
     for (int step = 0; step < ticksToPlay; ++step) {
         if (mCurrentTick > mSong->lastTick) {
             if (mConfig.autoPlay && !mPreviewMode) {
@@ -694,7 +703,7 @@ void NoteBotPlayer::tickInternal() {
         if (!mIsPlaying || mStage != Stage::Playing) break;
     }
 
-    if (!mPreviewMode) mNoteBlockManager.tick();
+    if (!mPreviewMode) mNoteBlockManager.tick(mPlayedBlocks);
 }
 
 void NoteBotPlayer::playPreviewNotesAtTick(int tick) {
@@ -748,23 +757,13 @@ void NoteBotPlayer::playNotesAtTick(int tick) {
         return;
     }
 
-    auto& blockSource = player->getDimensionBlockSource();
-
     bool renderRotationSet = false;
     mNextChordNote = playChord(mTickMappings, mNextChordNote, mConfig, [&](const auto& mapping) {
-        const BlockPos& pos = mapping.blockPos;
-
-        if (!NoteBlockInteraction::isNoteBlock(blockSource, pos)) return false;
-        int currentPitch = mNoteBlockManager.getCachedPitch(pos);
-        if (currentPitch != mapping.requiredPitch) return false;
-        if (mConfig.autoRotate && !renderRotationSet) {
-            const auto rotation = NoteBlockInteraction::calculateRotation(player->getPosition(), pos);
-            NoteBlockInteraction::setRenderRotation(player, rotation);
-            renderRotationSet = true;
-        }
-        if (!NoteBlockInteraction::playNoteBlock(player, pos, mConfig.swingArm)) return false;
-
-        mNoteBlockManager.markNoteBlockHit(pos, true);
+        if (!NoteBlockInteraction::playNoteBlock(player, mapping.blockPos, mapping.requiredPitch,
+                                                 mConfig.swingArm, mConfig.autoRotate && !renderRotationSet))
+            return false;
+        renderRotationSet = true;
+        mPlayedBlocks.push_back(mapping.blockIndex);
         return true;
     });
 }

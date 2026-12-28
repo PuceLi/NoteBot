@@ -30,7 +30,8 @@ public:
 
     static bool tuneNoteBlock(LocalPlayer* player, const BlockPos& pos, bool swingArm = true);
 
-    static bool playNoteBlock(LocalPlayer* player, const BlockPos& pos, bool swingArm = true);
+    static bool playNoteBlock(LocalPlayer* player, const BlockPos& pos, int requiredPitch,
+                              bool swingArm, bool rotate);
 
     static int getNoteBlockPitch(BlockSource& blockSource, const BlockPos& pos);
 

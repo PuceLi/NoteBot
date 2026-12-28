@@ -6,9 +6,11 @@
 
 #include <vector>
 #include <chrono>
+#include <cstdint>
 #include <unordered_map>
 #include <optional>
 #include <mutex>
+#include <span>
 
 namespace notebot {
 
@@ -22,7 +24,7 @@ struct NoteBlockInfo {
     BlockPos pos;
     int      instrument;
     int      pitch;
-    bool     isTuned = false;
+    int      targetPitch = -1;
     bool     isHit   = false;
     int      hitTimer = 0;
     bool     awaitingActorSync = false;
@@ -40,21 +42,16 @@ public:
                             PitchConversion conversion);
     void clear();
 
-    void tick();
+    void tick(std::span<const size_t> playedBlocks = {});
     void refreshPitches(BlockSource& blockSource);
-    void markNoteBlockHit(const BlockPos& pos, bool playback = false);
+    void markNoteBlockHit(const BlockPos& pos);
     void updateNoteBlockPitch(const BlockPos& pos, int pitch);
     int getCachedPitch(const BlockPos& pos) const;
 
     struct NoteMapping {
         BlockPos blockPos;
         int      requiredPitch;
-        int      requiredInstrument;
-    };
-
-    struct RenderSnapshot {
-        std::vector<NoteBlockInfo> noteBlocks;
-        std::unordered_map<BlockPos, int, BlockPosHash> targetPitches;
+        uint32_t blockIndex;
     };
 
     struct RequiredNote {
@@ -69,18 +66,17 @@ public:
         std::vector<RequiredNote> missing;
     };
 
-    RenderSnapshot getRenderSnapshot() const;
+    std::vector<NoteBlockInfo> getRenderSnapshot() const;
     MappingDiagnostics getMappingDiagnostics() const;
     size_t getNoteBlockCount() const;
     bool hasMapping() const;
-    std::unordered_map<int, std::vector<NoteMapping>> getNoteMapping() const;
+    std::vector<NoteMapping> getMappedBlocks() const;
     void getMappingsAtTick(int tick, std::vector<NoteMapping>& output) const;
 
 private:
     mutable std::mutex mMutex;
     std::vector<NoteBlockInfo> mNoteBlocks;
     std::unordered_map<int, std::vector<NoteMapping>> mNoteMapping;
-    std::unordered_map<BlockPos, int, BlockPosHash> mTargetPitches;
     MappingDiagnostics mMappingDiagnostics;
     uint64_t mLastNoteEventSerial = 0;
 

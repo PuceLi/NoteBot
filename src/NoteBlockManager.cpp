@@ -20,7 +20,6 @@ void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const Bloc
     std::lock_guard lock(mMutex);
     mNoteBlocks.clear();
     mNoteMapping.clear();
-    mTargetPitches.clear();
     mMappingDiagnostics = {};
     mLastNoteEventSerial = NoteBlockInteraction::noteEventSerial();
 
@@ -69,7 +68,7 @@ void NoteBlockManager::mapSongToNoteBlocks(const Song& song, bool anyInstrument,
                                            const NoteMap& noteMap, PitchConversion conversion) {
     std::lock_guard lock(mMutex);
     mNoteMapping.clear();
-    mTargetPitches.clear();
+    for (auto& block : mNoteBlocks) block.targetPitch = -1;
     mMappingDiagnostics = {};
     std::map<std::pair<int, int>, size_t> assigned;
     std::map<std::tuple<bool, int, int>, int> required;
@@ -119,13 +118,12 @@ void NoteBlockManager::mapSongToNoteBlocks(const Song& song, bool anyInstrument,
         }
 
         auto& block = mNoteBlocks[found->second];
-        block.isTuned = block.pitch == pitch;
+        block.targetPitch = pitch;
         auto& tickMappings = mNoteMapping[tick];
         // Pitch conversion can make several simultaneous notes share one block.
         if (std::none_of(tickMappings.begin(), tickMappings.end(),
                         [&block](const auto& mapping) { return mapping.blockPos == block.pos; }))
-            tickMappings.push_back({block.pos, pitch, instrument});
-        mTargetPitches.emplace(block.pos, pitch);
+            tickMappings.push_back({block.pos, pitch, static_cast<uint32_t>(found->second)});
     }
     mMappingDiagnostics.required = required.size();
     mMappingDiagnostics.mapped = assigned.size();
@@ -143,7 +141,6 @@ void NoteBlockManager::clear() {
     std::lock_guard lock(mMutex);
     mNoteBlocks.clear();
     mNoteMapping.clear();
-    mTargetPitches.clear();
     mMappingDiagnostics = {};
     mLastNoteEventSerial = NoteBlockInteraction::noteEventSerial();
 }
@@ -154,7 +151,8 @@ void NoteBlockManager::refreshPitches(BlockSource& blockSource) {
     const uint64_t currentSerial = NoteBlockInteraction::noteEventSerial();
     for (auto& block : mNoteBlocks) {
         const int actorPitch = NoteBlockInteraction::getNoteBlockPitch(blockSource, block.pos);
-        const auto eventPitch = NoteBlockInteraction::noteEventPitch(block.pos, mLastNoteEventSerial);
+        const auto eventPitch = currentSerial != mLastNoteEventSerial
+            ? NoteBlockInteraction::noteEventPitch(block.pos, mLastNoteEventSerial) : std::nullopt;
         if (eventPitch) {
             if (block.pitch != *eventPitch) {
                 block.pitch = *eventPitch;
@@ -175,8 +173,19 @@ void NoteBlockManager::refreshPitches(BlockSource& blockSource) {
     mLastNoteEventSerial = currentSerial;
 }
 
-void NoteBlockManager::tick() {
+void NoteBlockManager::tick(std::span<const size_t> playedBlocks) {
     std::lock_guard lock(mMutex);
+    // Mappings and block indices are rebuilt together on the game thread.
+    if (!playedBlocks.empty()) {
+        const auto now = std::chrono::steady_clock::now();
+        for (const auto index : playedBlocks) {
+            if (index >= mNoteBlocks.size()) continue;
+            auto& block = mNoteBlocks[index];
+            block.isHit = true;
+            block.hitTimer = 10;
+            block.lastPlayed = now;
+        }
+    }
     for (auto& block : mNoteBlocks) {
         if (block.isHit && block.hitTimer > 0) {
             block.hitTimer--;
@@ -187,14 +196,13 @@ void NoteBlockManager::tick() {
     }
 }
 
-void NoteBlockManager::markNoteBlockHit(const BlockPos& pos, bool playback) {
+void NoteBlockManager::markNoteBlockHit(const BlockPos& pos) {
     std::lock_guard lock(mMutex);
     for (auto& block : mNoteBlocks) {
         if (block.pos == pos) {
             block.isHit = true;
             block.hitTimer = 10;
-            if (playback) block.lastPlayed = std::chrono::steady_clock::now();
-            else block.lastPlayed.reset();
+            block.lastPlayed.reset();
             break;
         }
     }
@@ -218,9 +226,9 @@ int NoteBlockManager::getCachedPitch(const BlockPos& pos) const {
     return -1;
 }
 
-NoteBlockManager::RenderSnapshot NoteBlockManager::getRenderSnapshot() const {
+std::vector<NoteBlockInfo> NoteBlockManager::getRenderSnapshot() const {
     std::lock_guard lock(mMutex);
-    return {mNoteBlocks, mTargetPitches};
+    return mNoteBlocks;
 }
 
 NoteBlockManager::MappingDiagnostics NoteBlockManager::getMappingDiagnostics() const {
@@ -238,9 +246,21 @@ bool NoteBlockManager::hasMapping() const {
     return !mNoteMapping.empty();
 }
 
-std::unordered_map<int, std::vector<NoteBlockManager::NoteMapping>> NoteBlockManager::getNoteMapping() const {
+std::vector<NoteBlockManager::NoteMapping> NoteBlockManager::getMappedBlocks() const {
     std::lock_guard lock(mMutex);
-    return mNoteMapping;
+    // Keep the previous tuning order without copying every tick of the song.
+    std::vector<NoteMapping> targets;
+    targets.reserve(mMappingDiagnostics.mapped);
+    std::vector<bool> seen(mNoteBlocks.size());
+    for (const auto& [tick, mappings] : mNoteMapping) {
+        for (const auto& mapping : mappings) {
+            if (seen[mapping.blockIndex]) continue;
+            seen[mapping.blockIndex] = true;
+            targets.push_back(mapping);
+        }
+        if (targets.size() == mMappingDiagnostics.mapped) break;
+    }
+    return targets;
 }
 
 void NoteBlockManager::getMappingsAtTick(int tick, std::vector<NoteMapping>& output) const {
@@ -273,7 +293,6 @@ std::optional<NoteBlockInfo> NoteBlockManager::getNoteBlockInfo(BlockSource& blo
     auto instrument = NoteBlockActor::getInstrument(blockSource, pos);
     info.instrument = instrument ? static_cast<int>(*instrument) : -1;
 
-    info.isTuned = false;
     info.isHit = false;
     info.hitTimer = 0;
 

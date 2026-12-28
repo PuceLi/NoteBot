@@ -340,7 +340,7 @@ NoteBlockRenderer::NoteBlockRenderer() = default;
 NoteBlockRenderer::~NoteBlockRenderer() = default;
 
 void NoteBlockRenderer::render(const NoteBlockManager& manager, const NoteBotConfig& config, bool playing) {
-    if (!isGameplayScreen()) {
+    if (!isGameplayScreen() || (!config.renderBoxes && !config.renderText)) {
         clearOverlayMeshCache();
         std::lock_guard lock(outlineMutex);
         if (!worldOverlay.blocks.empty()) {
@@ -350,9 +350,7 @@ void NoteBlockRenderer::render(const NoteBlockManager& manager, const NoteBotCon
         }
         return;
     }
-    const auto snapshot = manager.getRenderSnapshot();
-    const auto& noteBlocks = snapshot.noteBlocks;
-    const auto& targetPitches = snapshot.targetPitches;
+    const auto noteBlocks = manager.getRenderSnapshot();
     const auto now = std::chrono::steady_clock::now();
 
     WorldOverlayState overlay;
@@ -363,15 +361,14 @@ void NoteBlockRenderer::render(const NoteBlockManager& manager, const NoteBotCon
     if (config.renderBoxes) {
         overlay.blocks.reserve(noteBlocks.size());
         for (const auto& block : noteBlocks) {
-            const auto target = targetPitches.find(block.pos);
-            if (target == targetPitches.end() && !config.showUnmappedBoxes) continue;
-            const auto& baseSide = target == targetPitches.end() ? config.colors.scannedSide
+            if (block.targetPitch < 0 && !config.showUnmappedBoxes) continue;
+            const auto& baseSide = block.targetPitch < 0 ? config.colors.scannedSide
                 : block.isHit && !playing && !block.lastPlayed ? config.colors.tuneHitSide
-                : block.pitch == target->second ? config.colors.tunedSide
+                : block.pitch == block.targetPitch ? config.colors.tunedSide
                 : config.colors.untunedSide;
-            const auto& baseLine = target == targetPitches.end() ? config.colors.scannedLine
+            const auto& baseLine = block.targetPitch < 0 ? config.colors.scannedLine
                 : block.isHit && !playing && !block.lastPlayed ? config.colors.tuneHitLine
-                : block.pitch == target->second ? config.colors.tunedLine
+                : block.pitch == block.targetPitch ? config.colors.tunedLine
                 : config.colors.untunedLine;
             const auto sideColor = playbackColor(baseSide, config.colors.playingSide, block.lastPlayed, now, config.hitFadeSeconds);
             const auto lineColor = playbackColor(baseLine, config.colors.playingLine, block.lastPlayed, now, config.hitFadeSeconds);
@@ -413,11 +410,10 @@ void NoteBlockRenderer::render(const NoteBlockManager& manager, const NoteBotCon
     }
 
     for (const auto& block : noteBlocks) {
-        const auto target = targetPitches.find(block.pos);
-        if (target == targetPitches.end() && !config.showUnmappedBoxes) continue;
+        if (block.targetPitch < 0 && !config.showUnmappedBoxes) continue;
         if (config.renderText) {
-            const int remaining = target != targetPitches.end()
-                ? (target->second - block.pitch + 25) % 25 : 0;
+            const int remaining = block.targetPitch >= 0
+                ? (block.targetPitch - block.pitch + 25) % 25 : 0;
             renderText(block.pos, block.pitch, remaining, config,
                        camera.viewProjection, camera.worldPosition);
         }

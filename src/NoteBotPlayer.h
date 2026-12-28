@@ -104,6 +104,7 @@ private:
     std::chrono::steady_clock::time_point mNextPitchRefreshTime{};
     bool mAutoRefreshNearby = false;
     std::vector<NoteBlockManager::NoteMapping> mTickMappings;
+    std::vector<size_t> mPlayedBlocks;
     std::vector<Note> mPreviewChord;
     NoteBotConfig&      mConfig;
     NoteBlockManager    mNoteBlockManager;
@@ -128,6 +129,7 @@ private:
     void playNotesAtTick(int tick);
     void playPreviewNotesAtTick(int tick);
     void tickInternal();
+    void refreshPlaybackOverlay();
     void publishDisplayState();
     std::string composeStatus() const;
     void stopInternal();
