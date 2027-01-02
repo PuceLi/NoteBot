@@ -195,7 +195,7 @@ void RenderImGui(IDXGISwapChain* pSwapChain) {
                 style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(150/255.f, 60/255.f, 1, 1);
                 style.Colors[ImGuiCol_Border] = ImVec4(0, 0, 0, 1);
 
-                const auto fontPath = NoteBot::getInstance().getSelf().getDataDir() / "Comfortaa.ttf";
+                const auto fontPath = NoteBot::getInstance().getSelf().getDataDir() / "Comfortaa-Regular.ttf";
                 if (std::filesystem::exists(fontPath)) {
                     if (!io.Fonts->AddFontFromFileTTF(fontPath.string().c_str(), 18.0f))
                         io.Fonts->AddFontDefault();

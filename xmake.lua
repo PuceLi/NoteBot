@@ -65,6 +65,6 @@ target("NoteBot") -- Change this to your mod name.
         os.mkdir(mod_icons)
 
         os.cp(path.join(root, "assets", "lang", "*.json"), mod_lang)
-        os.cp(path.join(ui_assets, "Comfortaa.ttf"), path.join(mod_data, "Comfortaa.ttf"))
+        os.cp(path.join(ui_assets, "Comfortaa-Regular.ttf"), path.join(mod_data, "Comfortaa-Regular.ttf"))
         os.cp(path.join(ui_assets, "assets", "*.png"), mod_icons)
     end)
