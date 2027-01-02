@@ -5,7 +5,7 @@ add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 option("target_type")
     set_default("client")
     set_showmenu(true)
-    set_values("server", "client")
+    set_values("client")
 option_end()
 
 -- add_requires("levilamina x.x.x") for a specific version
@@ -16,10 +16,6 @@ add_requires("imgui v1.93.1", {configs = {shared = false, win32 = true, dx11 = t
 add_requires("minhook", {configs = {shared = false}})
 add_requires("minizip-ng 4.0.10", {configs = {shared = false}})
 add_requires("levibuildscript")
-
-if is_plat("windows") then
-    add_syslinks("d3d11", "d3d12", "dxgi", "gdiplus", "shell32", "ole32", "uuid")
-end
 
 if not has_config("vs_runtime") then
     set_runtimes("MD")
@@ -32,6 +28,7 @@ target("NoteBot") -- Change this to your mod name.
         add_defines("NOMINMAX", "UNICODE", "_HAS_CXX23=1")
         set_exceptions("none") -- To avoid conflicts with /EHa.
         add_cxflags( "/EHa", "/utf-8", "/W4", "/w44265", "/w44289", "/w44296", "/w45263", "/w44738", "/w45204")
+        add_syslinks("d3d11", "d3d12", "dxgi", "gdiplus", "shell32", "ole32", "uuid")
         add_cxflags(
             "/EHs",
             "-Wno-microsoft-cast",
@@ -56,26 +53,18 @@ target("NoteBot") -- Change this to your mod name.
     add_files("src/**.cpp")
     add_includedirs("src")
     after_build(function (target)
-        local ui_assets = path.join(os.projectdir(), "assets", "ui")
-        local font = path.join(ui_assets, "Comfortaa.ttf")
-        local mod_data = path.join(os.projectdir(), "bin", "NoteBot", "data")
-        os.mkdir(mod_data)
-        local mod_lang = path.join(os.projectdir(), "bin", "NoteBot", "lang")
+        local root = os.projectdir()
+        local mod_dir = path.join(root, "bin", "NoteBot")
+        local ui_assets = path.join(root, "assets", "ui")
+
+        local mod_lang = path.join(mod_dir, "lang")
+        local mod_data = path.join(mod_dir, "data")
+        local mod_icons = path.join(mod_data, "ui")
+
         os.mkdir(mod_lang)
-        os.rm(path.join(mod_lang, "translations.json"))
-        os.cp(path.join(os.projectdir(), "assets", "lang", "*.json"), mod_lang)
-        os.cp(font, path.join(mod_data, "Comfortaa.ttf"))
-        local icons = path.join(mod_data, "ui")
-        os.mkdir(icons)
-        for _, icon in ipairs({"reset.png", "copy.png", "paste.png"}) do
-            os.cp(path.join(ui_assets, "assets", icon),
-                  path.join(icons, icon))
-        end
+        os.mkdir(mod_icons)
+
+        os.cp(path.join(root, "assets", "lang", "*.json"), mod_lang)
+        os.cp(path.join(ui_assets, "Comfortaa.ttf"), path.join(mod_data, "Comfortaa.ttf"))
+        os.cp(path.join(ui_assets, "assets", "*.png"), mod_icons)
     end)
-    if is_config("target_type", "server") then
-    --  add_includedirs("src-server")
-    --  add_files("src-server/**.cpp")
-    else
-    --  add_includedirs("src-client")
-    --  add_files("src-client/**.cpp")
-    end

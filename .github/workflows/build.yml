@@ -37,7 +37,7 @@ jobs:
           xmake f -a x64 -m release -p windows -v --target_type=${{ matrix.target_type }} -y
 
       - run: |
-          xmake -v -y
+          xmake -v -D -y
 
       - uses: actions/upload-artifact@v7
         with:
