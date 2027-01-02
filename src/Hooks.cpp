@@ -194,7 +194,8 @@ LL_TYPE_INSTANCE_HOOK(
         return;
     }
     const auto rotation = NoteBlockInteraction::getLocalModelRotation(
-        player, {body->mYBodyRotO, head->mYHeadRotO}, {body->mYBodyRot, head->mYHeadRot}, context.mFrameAlpha);
+        player, {body->mYBodyRotO, head->mYHeadRotO, player->getRotation().x},
+        {body->mYBodyRot, head->mYHeadRot, player->getRotation().x}, context.mFrameAlpha);
     if (!rotation) {
         origin(context, renderObject, client);
         return;
@@ -260,9 +261,11 @@ LL_TYPE_INSTANCE_HOOK(
             if (packet.getId() == MinecraftPacketIds::PlayerAuthInputPacket) {
                 auto& input = static_cast<PlayerAuthInputPacket&>(packet);
                 input.mYHeadRot = pose->headYaw;
+                input.mRot.get().x = pose->pitch;
             } else if (packet.getId() == MinecraftPacketIds::MovePlayer) {
                 auto& movement = static_cast<MovePlayerPacket&>(packet);
                 movement.mYHeadRot = pose->headYaw;
+                movement.mRot.get().x = pose->pitch;
             }
         }
     }

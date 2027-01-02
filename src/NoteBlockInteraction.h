@@ -18,6 +18,7 @@ public:
     struct ModelRotation {
         float bodyYaw;
         float headYaw;
+        float pitch;
     };
 
     static Vec2 calculateRotation(const Vec3& playerPos, const BlockPos& blockPos);

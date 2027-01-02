@@ -47,7 +47,14 @@ std::chrono::steady_clock::time_point renderRotationExpires{};
 std::chrono::steady_clock::time_point lastRotationUpdate{};
 float smoothedBodyYaw = 0.0f;
 float smoothedHeadYaw = 0.0f;
+float smoothedPitch = 0.0f;
 bool hasSmoothedRotation = false;
+
+float approachPitch(float current, float target, float maxStep) {
+    const float difference = target - current;
+    if (std::abs(difference) <= maxStep) return target;
+    return current + std::copysign(maxStep, difference);
+}
 
 float wrapYaw(float yaw) {
     while (yaw <= -180.0f) yaw += 360.0f;
@@ -154,9 +161,11 @@ static std::optional<NoteBlockInteraction::ModelRotation> updateRenderRotation(L
     // The actor yaw is the player's real camera orientation.
     const float nativeBodyYaw = player->getRotation().y;
     const float nativeHeadYaw = nativeBodyYaw;
+    const float nativePitch = player->getRotation().x;
     if (!hasSmoothedRotation) {
         smoothedBodyYaw = nativeBodyYaw;
         smoothedHeadYaw = nativeHeadYaw;
+        smoothedPitch = nativePitch;
         lastRotationUpdate = now;
         hasSmoothedRotation = true;
     }
@@ -167,25 +176,29 @@ static std::optional<NoteBlockInteraction::ModelRotation> updateRenderRotation(L
 
     float bodyTarget = renderRotation.y;
     float headTarget = renderRotation.y;
+    float pitchTarget = renderRotation.x;
     if (now >= renderRotationExpires) {
         bodyTarget = nativeBodyYaw;
         headTarget = nativeHeadYaw;
+        pitchTarget = nativePitch;
     }
 
     // Limit angular speed and always take the shortest path, so rapid changes
     // between note blocks cannot snap the model back and forth.
     smoothedBodyYaw = approachYaw(smoothedBodyYaw, bodyTarget, 360.0f * elapsed);
     smoothedHeadYaw = approachYaw(smoothedHeadYaw, headTarget, 540.0f * elapsed);
+    smoothedPitch = approachPitch(smoothedPitch, pitchTarget, 360.0f * elapsed);
     if (now >= renderRotationExpires &&
         std::abs(wrapYaw(nativeBodyYaw - smoothedBodyYaw)) < 1.0f &&
-        std::abs(wrapYaw(nativeHeadYaw - smoothedHeadYaw)) < 1.0f) {
+        std::abs(wrapYaw(nativeHeadYaw - smoothedHeadYaw)) < 1.0f &&
+        std::abs(nativePitch - smoothedPitch) < 1.0f) {
         // Relinquish the model override once it has returned to the player's
         // actual yaw, rather than reading back our previous model update.
         renderRotationPlayer = nullptr;
         hasSmoothedRotation = false;
         return std::nullopt;
     }
-    return NoteBlockInteraction::ModelRotation{smoothedBodyYaw, smoothedHeadYaw};
+    return NoteBlockInteraction::ModelRotation{smoothedBodyYaw, smoothedHeadYaw, smoothedPitch};
 }
 
 std::optional<NoteBlockInteraction::ModelRotation> NoteBlockInteraction::getRenderRotation(LocalPlayer* player) {
@@ -234,7 +247,7 @@ std::optional<NoteBlockInteraction::ModelRotation> NoteBlockInteraction::getLoca
         turn.body.yaw = interpolate(turn.body.yaw, nativeBody, weight);
         turn.head.yaw = interpolate(turn.head.yaw, nativeHead, weight);
     }
-    return ModelRotation{turn.body.yaw, turn.head.yaw};
+    return ModelRotation{turn.body.yaw, turn.head.yaw, pose ? pose->pitch : current.pitch};
 }
 
 void NoteBlockInteraction::clearRenderRotation() {
@@ -244,6 +257,7 @@ void NoteBlockInteraction::clearRenderRotation() {
     nextRotationTargetUpdate = {};
     renderRotationExpires = {};
     hasSmoothedRotation = false;
+    smoothedPitch = 0.0f;
 }
 
 bool NoteBlockInteraction::tuneNoteBlock(LocalPlayer* player, const BlockPos& pos, bool swingArm) {
