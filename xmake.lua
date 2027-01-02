@@ -14,7 +14,7 @@ option_end()
 add_requires("levilamina 26.60.14", {configs = {target_type = get_config("target_type")}})
 add_requires("imgui v1.93.1", {configs = {shared = false, win32 = true, dx11 = true, dx12 = true}})
 add_requires("minhook", {configs = {shared = false}})
-add_requires("minizip-ng 4.0.10", {configs = {shared = false}})
+add_requires("minizip-ng", {configs = {shared = false}})
 add_requires("levibuildscript")
 
 if not has_config("vs_runtime") then
