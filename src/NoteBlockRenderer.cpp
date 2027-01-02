@@ -30,6 +30,7 @@
 #include <cmath>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -78,7 +79,7 @@ std::array<float, 4> playbackColor(const std::array<float, 4>& base,
     const float hitAlpha = highlight[3] * weight;
     const float alpha = baseAlpha + hitAlpha;
     if (alpha <= 0.0f) return base;
-    std::array<float, 4> color;
+    std::array<float, 4> color{};
     color[3] = alpha;
     for (size_t channel = 0; channel < 3; ++channel)
         color[channel] = (base[channel] * baseAlpha + highlight[channel] * hitAlpha) / alpha;
@@ -131,8 +132,8 @@ void appendOutlineFace(Tessellator& batch, const std::array<glm::vec3, 4>& face)
         {{face[1] - u + v, face[1] + v, face[2] - v, face[2] - u - v}}
     }};
     for (const auto& strip : strips) {
-        for (auto point = strip.rbegin(); point != strip.rend(); ++point)
-            batch.vertex(point->x, point->y, point->z);
+        for (auto point : std::views::reverse(strip))
+            batch.vertex(point.x, point.y, point.z);
     }
 }
 
@@ -179,8 +180,8 @@ void buildOverlayMesh(ScreenContext& screen, const WorldOverlayState& overlay, O
             }};
             for (size_t face = 0; face < faces.size(); ++face) {
                 if (positions.contains(neighbors[face])) continue;
-                for (auto corner = faces[face].rbegin(); corner != faces[face].rend(); ++corner) {
-                    vertex(batch, pos, *corner);
+                for (int corner : std::views::reverse(faces[face])) {
+                    vertex(batch, pos, corner);
                 }
                 cache.faceVertices += 4;
             }
@@ -205,7 +206,7 @@ void buildOverlayMesh(ScreenContext& screen, const WorldOverlayState& overlay, O
             const auto& color = block.lineColor;
             if (color[3] <= 0.0f) continue;
             batch.color(color[0], color[1], color[2], color[3]);
-            std::array<glm::vec3, 8> corners;
+            std::array<glm::vec3, 8> corners{};
             for (int corner = 0; corner < 8; ++corner) {
                 corners[corner] = glm::vec3{
                     float(block.pos.x - cache.origin.x) + ((corner & 1) ? 1.0f + expansion : -expansion),
@@ -426,7 +427,7 @@ void NoteBlockRenderer::renderBox(const BlockPos& pos, const float* sideColor, c
     const float expansion = std::clamp(config.boxExpansion, 0.0f, 0.08f);
     const glm::vec3 minimum = glm::vec3(float(pos.x), float(pos.y), float(pos.z)) - expansion;
     const glm::vec3 maximum = glm::vec3(float(pos.x) + 1.0f, float(pos.y) + 1.0f, float(pos.z) + 1.0f) + expansion;
-    std::array<glm::vec4, 8> corners;
+    std::array<glm::vec4, 8> corners{};
     for (int i = 0; i < 8; ++i) {
         const glm::vec3 world((i & 1) ? maximum.x : minimum.x,
                               (i & 2) ? maximum.y : minimum.y,

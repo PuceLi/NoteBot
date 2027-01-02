@@ -12,7 +12,7 @@ public:
     Workspace(const Workspace&) = delete;
     Workspace& operator=(const Workspace&) = delete;
     void preserve() noexcept { preserved_ = true; }
-    bool preserved() const noexcept { return preserved_; }
+    [[nodiscard]] bool preserved() const noexcept { return preserved_; }
     const std::filesystem::path path;
 
 private:

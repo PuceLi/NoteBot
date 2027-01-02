@@ -110,7 +110,7 @@ struct PlaybackPitches {
     std::unordered_map<int, int> layerOffsets;
 
     PlaybackPitches(const Song& song, PitchConversion conversion);
-    int pitchFor(const Note& note) const;
+    [[nodiscard]] int pitchFor(const Note& note) const;
 };
 
 } // namespace notebot

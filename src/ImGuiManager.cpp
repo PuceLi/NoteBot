@@ -166,7 +166,7 @@ void RenderImGui(IDXGISwapChain* pSwapChain) {
             DXGI_SWAP_CHAIN_DESC sd;
             pSwapChain->GetDesc(&sd);
             g_hWnd = sd.OutputWindow;
-            if (!g_hWnd) g_hWnd = FindWindowW(L"Minecraft", NULL);
+            if (!g_hWnd) g_hWnd = FindWindowW(L"Minecraft", nullptr);
 
             if (g_hWnd) {
                 oWndProc = (WNDPROC)SetWindowLongPtr(g_hWnd, GWLP_WNDPROC, (LONG_PTR)WndProcHook);
@@ -206,11 +206,11 @@ void RenderImGui(IDXGISwapChain* pSwapChain) {
                 cjkConfig.MergeMode = true;
                 cjkConfig.PixelSnapH = true;
                 if (GetFileAttributesW(L"C:\\Windows\\Fonts\\msyh.ttc") != INVALID_FILE_ATTRIBUTES) {
-                    io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\msyh.ttc", 18.0f,
+                    io.Fonts->AddFontFromFileTTF(R"(C:\Windows\Fonts\msyh.ttc)", 18.0f,
                                                  &cjkConfig, io.Fonts->GetGlyphRangesChineseFull());
                 }
                 if (GetFileAttributesW(L"C:\\Windows\\Fonts\\YuGothR.ttc") != INVALID_FILE_ATTRIBUTES) {
-                    io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\YuGothR.ttc", 18.0f,
+                    io.Fonts->AddFontFromFileTTF(R"(C:\Windows\Fonts\YuGothR.ttc)", 18.0f,
                                                  &cjkConfig, io.Fonts->GetGlyphRangesJapanese());
                 }
 
@@ -339,7 +339,7 @@ HRESULT __stdcall hkResizeBuffers(IDXGISwapChain* pSwapChain, UINT BufferCount, 
 }
 
 bool ImGuiManager::initialize() {
-    HWND hwnd = FindWindowW(L"Minecraft", NULL);
+    HWND hwnd = FindWindowW(L"Minecraft", nullptr);
     if (!hwnd) hwnd = GetForegroundWindow();
     bool createdDummyHwnd = false;
     if (!hwnd) {

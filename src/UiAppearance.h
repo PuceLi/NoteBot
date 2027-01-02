@@ -41,7 +41,7 @@ struct UiAppearance {
         uiRgba(20,20,20,160), uiRgba(0,0,0)
     }};
     std::array<bool, static_cast<size_t>(UiColor::Count)> rainbowColors{};
-    const UiRgba& color(UiColor key) const { return colors[static_cast<size_t>(key)]; }
+    [[nodiscard]] const UiRgba& color(UiColor key) const { return colors[static_cast<size_t>(key)]; }
     UiRgba& color(UiColor key) { return colors[static_cast<size_t>(key)]; }
     bool operator==(const UiAppearance&) const = default;
 };

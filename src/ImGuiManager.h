@@ -8,7 +8,7 @@ public:
 
     bool initialize();
     void shutdown();
-    bool isInitialized() const { return mInitialized; }
+    [[nodiscard]] bool isInitialized() const { return mInitialized; }
 
 private:
     ImGuiManager() = default;

@@ -26,7 +26,7 @@ public:
         std::shared_ptr<backup::Workspace> workspace;
     };
 
-    bool busy() const { return task_.valid(); }
+    [[nodiscard]] bool busy() const { return task_.valid(); }
     void start(Kind kind, bool importing, const Paths& paths, void* owner, std::wstring title);
     std::optional<Result> poll();
 

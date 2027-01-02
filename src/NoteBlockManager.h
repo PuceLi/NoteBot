@@ -22,8 +22,8 @@ struct BlockPosHash {
 
 struct NoteBlockInfo {
     BlockPos pos;
-    int      instrument;
-    int      pitch;
+    int      instrument{};
+    int      pitch{};
     int      targetPitch = -1;
     bool     isHit   = false;
     int      hitTimer = 0;
@@ -50,13 +50,13 @@ public:
 
     struct NoteMapping {
         BlockPos blockPos;
-        int      requiredPitch;
-        uint32_t blockIndex;
+        int      requiredPitch{};
+        uint32_t blockIndex{};
     };
 
     struct RequiredNote {
-        int instrument;
-        int pitch;
+        int instrument{};
+        int pitch{};
         bool customInstrument = false;
         int sourceInstrumentId = -1;
     };

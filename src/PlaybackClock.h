@@ -46,7 +46,7 @@ public:
 
     int advanceWorld(uint64_t tick, float speed) {
         const double interval = intervalTicks(speed);
-        const double now = static_cast<double>(tick);
+        const auto now = static_cast<double>(tick);
         if (!mNextWorldTick || interval != mWorldInterval ||
             now - *mNextWorldTick >= std::max(4.0, interval)) {
             mNextWorldTick = now;

@@ -99,12 +99,12 @@ public:
 
     void draw();
     void updateRainbowColors();
-    std::string getStatus() const;
+    [[nodiscard]] std::string getStatus() const;
     void refreshSongs();
     void setSongsDirectory(std::filesystem::path directory);
     void reloadLayout();
     void resetLayout();
-    bool isBindingKey() const { return binding_ != BindTarget::None; }
+    [[nodiscard]] bool isBindingKey() const { return binding_ != BindTarget::None; }
 
 private:
     int selectedTopTab_ = 0;

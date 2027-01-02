@@ -38,7 +38,7 @@ struct Row {
     ImVec2 origin;
     float width;
     float controlX;
-    float controlWidth() const { return std::max(1.f, width - controlX - theme::px(36)); }
+    [[nodiscard]] float controlWidth() const { return std::max(1.f, width - controlX - theme::px(36)); }
 };
 Row beginRow(const std::string& label) {
     const auto origin = ImGui::GetCursorPos();

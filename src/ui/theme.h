@@ -9,13 +9,13 @@ namespace meteor::theme {
 using notebot::UiColor;
 inline notebot::UiAppearance current;
 inline float px(float value) { return value * current.scale; }
-inline ImVec2 point(float x, float y) { return ImVec2(px(x), px(y)); }
+inline ImVec2 point(float x, float y) { return {px(x), px(y)}; }
 inline float windowHeightLimit() {
     return std::max(50.f, ImGui::GetMainViewport()->Size.y - std::max(128.f, px(30) + 48));
 }
 inline ImVec2 windowCenter() {
     const auto center = ImGui::GetMainViewport()->GetCenter();
-    return ImVec2(center.x, center.y + std::max(0.f, px(30) - 32) / 2);
+    return {center.x, center.y + std::max(0.f, px(30) - 32) / 2};
 }
 inline ImVec4 rgba(const notebot::UiAppearance& appearance, UiColor key) {
     const auto& c = appearance.color(key);

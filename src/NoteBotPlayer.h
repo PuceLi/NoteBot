@@ -70,8 +70,8 @@ public:
 private:
     struct TuneTarget {
         BlockPos pos;
-        int targetPitch;
-        int remainingHits;
+        int targetPitch{};
+        int remainingHits{};
         bool awaitingUpdate = false;
         int pitchBefore = -1;
         uint64_t eventSerialBefore = 0;

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cctype>
 #include <map>
+#include <ranges>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -301,9 +302,9 @@ Restore::Restore(const std::vector<FileMapping>& mappings) {
                 std::vector<fs::path> missing;
                 for (auto part = directory; !part.empty() && !fs::exists(part); part = part.parent_path())
                     missing.push_back(part);
-                for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
-                    fs::create_directory(*it);
-                    createdDirectories_.push_back(*it);
+                for (auto & it : std::views::reverse(missing)) {
+                    fs::create_directory(it);
+                    createdDirectories_.push_back(it);
                 }
                 if (fs::is_regular_file(source)) {
                     originals_[originalIndices.at(target)].touched = true;
@@ -320,16 +321,16 @@ Restore::Restore(const std::vector<FileMapping>& mappings) {
 }
 
 void Restore::rollback() noexcept {
-    for (auto it = originals_.rbegin(); it != originals_.rend(); ++it) {
-        if (!it->touched) continue;
+    for (auto & original : std::views::reverse(originals_)) {
+        if (!original.touched) continue;
         std::error_code ignored;
-        if (it->existed) fs::copy_file(it->saved, it->target, fs::copy_options::overwrite_existing, ignored);
-        else fs::remove(it->target, ignored);
+        if (original.existed) fs::copy_file(original.saved, original.target, fs::copy_options::overwrite_existing, ignored);
+        else fs::remove(original.target, ignored);
         if (ignored) rollback_.preserve();
     }
-    for (auto it = createdDirectories_.rbegin(); it != createdDirectories_.rend(); ++it) {
+    for (auto & createdDirectorie : std::views::reverse(createdDirectories_)) {
         std::error_code ignored;
-        fs::remove(*it, ignored);
+        fs::remove(createdDirectorie, ignored);
     }
 }
 
