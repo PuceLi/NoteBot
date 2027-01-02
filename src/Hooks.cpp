@@ -166,6 +166,7 @@ LL_TYPE_INSTANCE_HOOK(
             ~ResetTickGuard() { flag = false; }
         } reset{inNoteBotTick};
         gPlayer->tick();
+        if (gUI) gUI->tick();
     }
     origin(mcGame, client, controllerClientMap, allowMultipleClients);
     syncUiMouse(client);

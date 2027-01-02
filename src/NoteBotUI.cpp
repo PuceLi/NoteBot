@@ -338,15 +338,21 @@ void NoteBotUI::render() {
     mCapturingKeyboard.store(isVisible() && mMeteorUI &&
         (mDataTransfer.busy() || mMeteorUI->isBindingKey() || ImGui::GetIO().WantTextInput),
         std::memory_order_release);
-    if (mConfigDirty && std::chrono::steady_clock::now() - mLastConfigEdit >=
-                            std::chrono::milliseconds(750)) {
-        try {
-            saveConfig();
-            mConfigDirty = false;
-        } catch (const std::exception& error) {
-            NoteBot::getInstance().getSelf().getLogger().warn("Failed to save UI config: {}", error.what());
-            mLastConfigEdit = std::chrono::steady_clock::now();
-        }
+}
+
+void NoteBotUI::tick() {
+    if (!mConfigDirty.load(std::memory_order_acquire)) return;
+    const auto last = std::chrono::steady_clock::time_point(
+        std::chrono::nanoseconds(mLastConfigEditNs.load(std::memory_order_acquire)));
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(750)) return;
+    try {
+        saveConfig();
+        mConfigDirty.store(false, std::memory_order_release);
+    } catch (const std::exception& error) {
+        NoteBot::getInstance().getSelf().getLogger().warn("Failed to save UI config: {}", error.what());
+        mLastConfigEditNs.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            now.time_since_epoch()).count(), std::memory_order_release);
     }
 }
 
@@ -527,8 +533,9 @@ void NoteBotUI::renderNowPlaying() {
 }
 
 void NoteBotUI::markConfigEdited() {
-    mConfigDirty = true;
-    mLastConfigEdit = std::chrono::steady_clock::now();
+    mLastConfigEditNs.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_release);
+    mConfigDirty.store(true, std::memory_order_release);
 }
 
 } // namespace notebot

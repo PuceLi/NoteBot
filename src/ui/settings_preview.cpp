@@ -36,8 +36,8 @@ bool action(const char* key, float width = 0) {
 }
 struct Row {
     ImVec2 origin;
-    float width;
-    float controlX;
+    float width{};
+    float controlX{};
     [[nodiscard]] float controlWidth() const { return std::max(1.f, width - controlX - theme::px(36)); }
 };
 Row beginRow(const std::string& label) {

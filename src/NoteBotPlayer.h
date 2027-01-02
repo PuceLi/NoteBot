@@ -81,17 +81,23 @@ private:
     };
     enum class Stage { Ready, Tuning, Verifying, Playing, Error };
     enum class ControlRequest { None, Play, Pause, Stop };
-    struct PendingSong {
-        Song song;
+    struct DecodeOutcome {
+        uint64_t generation = 0;
         bool preview = false;
+        std::filesystem::path path;
+        std::optional<Song> song;
+        std::string error;
+    };
+    struct DecodeState {
+        std::mutex mutex;
+        uint64_t latest = 0;
+        std::optional<DecodeOutcome> outcome;
     };
 
     std::optional<Song> mSong;
     std::optional<PlaybackPitches> mPreviewPitches;
     std::vector<uint64> mPreviewSoundHandles;
-    std::mutex mPendingSongMutex;
-    std::optional<PendingSong> mPendingSong;
-    std::optional<std::string> mPendingSongError;
+    std::shared_ptr<DecodeState> mDecodeState;
     mutable std::mutex mDisplayMutex;
     DisplayState mPublishedDisplay;
     bool                mIsPlaying   = false;

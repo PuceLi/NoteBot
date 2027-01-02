@@ -3,6 +3,7 @@
 #include "NoteBlockInteraction.h"
 #include "ui/translation.h"
 #include "ll/api/service/Bedrock.h"
+#include "ll/api/thread/ThreadPoolExecutor.h"
 #include "mc/client/game/ClientInstance.h"
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/client/sound/SoundEngine.h"
@@ -16,6 +17,11 @@
 
 namespace notebot {
 namespace {
+struct PendingSong {
+    Song song;
+    bool preview = false;
+};
+
 // A nonzero result resumes this chord on the next playback step.
 template <class T, class Play>
 size_t playChord(const std::vector<T>& notes, size_t next, const NoteBotConfig& config, Play play) {
@@ -95,7 +101,9 @@ std::string describeMissingNote(const NoteBlockManager::RequiredNote& missing) {
 }
 }
 
-NoteBotPlayer::NoteBotPlayer() : mConfig(notebot::getConfig()) { publishDisplayState(); }
+NoteBotPlayer::NoteBotPlayer() : mDecodeState(std::make_shared<DecodeState>()), mConfig(notebot::getConfig()) {
+    publishDisplayState();
+}
 NoteBotPlayer::~NoteBotPlayer() { updatePreviewSounds(true); }
 
 bool NoteBotPlayer::loadSong(const std::filesystem::path& filePath) {
@@ -107,23 +115,27 @@ bool NoteBotPlayer::previewSong(const std::filesystem::path& filePath) {
 }
 
 bool NoteBotPlayer::queueSong(const std::filesystem::path& filePath, bool preview) {
-    auto result = NBSDecoder::decodeWithError(filePath, preview);
-    std::lock_guard lock(mPendingSongMutex);
-    if (!result.song) {
-        const auto filename = pathToUtf8(filePath.filename());
-        mPendingSong.reset();
-        mPendingSongError = ui::format("notebot.error.load_song", filename, result.error);
-        return false;
+    const auto state = mDecodeState;
+    uint64_t generation = 0;
+    {
+        std::lock_guard lock(state->mutex);
+        state->outcome.reset();
+        generation = ++state->latest;
     }
-    if (result.song->notesMap.empty()) {
-        const auto filename = pathToUtf8(filePath.filename());
-        mPendingSong.reset();
-        mPendingSongError = ui::format("notebot.error.no_note_events", filename);
-        return false;
-    }
-
-    mPendingSongError.reset();
-    mPendingSong = PendingSong{std::move(*result.song), preview};
+    // 解码放到后台线程，避免在渲染线程上读文件；locale 在此线程确定后传给工作线程
+    const std::string locale(ui::minecraftLocaleCode());
+    ll::thread::ThreadPoolExecutor::getDefault().execute([state, generation, filePath, preview, locale] {
+        ui::ScopedLocaleOverride guard(locale);
+        auto result = NBSDecoder::decodeWithError(filePath, preview);
+        DecodeOutcome outcome;
+        outcome.generation = generation;
+        outcome.preview = preview;
+        outcome.path = filePath;
+        outcome.song = std::move(result.song);
+        outcome.error = std::move(result.error);
+        std::lock_guard lock(state->mutex);
+        if (state->latest == generation) state->outcome = std::move(outcome);
+    });
     return true;
 }
 
@@ -477,9 +489,23 @@ void NoteBotPlayer::tickInternal() {
     std::optional<PendingSong> nextSong;
     std::optional<std::string> loadError;
     {
-        std::lock_guard lock(mPendingSongMutex);
-        nextSong.swap(mPendingSong);
-        loadError.swap(mPendingSongError);
+        std::optional<DecodeOutcome> outcome;
+        {
+            std::lock_guard lock(mDecodeState->mutex);
+            if (mDecodeState->outcome) outcome = std::move(mDecodeState->outcome);
+            mDecodeState->outcome.reset();
+        }
+        if (outcome) {
+            if (!outcome->song) {
+                loadError = ui::format("notebot.error.load_song",
+                    pathToUtf8(outcome->path.filename()), outcome->error);
+            } else if (outcome->song->notesMap.empty()) {
+                loadError = ui::format("notebot.error.no_note_events",
+                    pathToUtf8(outcome->path.filename()));
+            } else {
+                nextSong = PendingSong{std::move(*outcome->song), outcome->preview};
+            }
+        }
     }
     if (loadError) {
         mError = std::move(*loadError);

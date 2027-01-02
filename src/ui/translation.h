@@ -13,7 +13,10 @@
 
 namespace notebot::ui {
 
+inline thread_local std::string_view forcedLocale;
+
 inline std::string_view minecraftLocaleCode() {
+    if (!forcedLocale.empty()) return forcedLocale;
     switch (uiLanguageOverride.load(std::memory_order_relaxed)) {
     case 1: return "zh_CN";
     case 2: return "en_US";
@@ -26,6 +29,14 @@ inline std::string_view minecraftLocaleCode() {
         return "zh_CN";
     return "en_US";
 }
+
+struct ScopedLocaleOverride {
+    std::string_view previous;
+    explicit ScopedLocaleOverride(std::string_view locale) : previous(forcedLocale) { forcedLocale = locale; }
+    ~ScopedLocaleOverride() { forcedLocale = previous; }
+    ScopedLocaleOverride(const ScopedLocaleOverride&) = delete;
+    ScopedLocaleOverride& operator=(const ScopedLocaleOverride&) = delete;
+};
 
 inline std::string translate(std::string_view key) {
     const auto& i18n = ll::i18n::getInstance();

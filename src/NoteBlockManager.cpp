@@ -5,6 +5,7 @@
 #include "mc/world/level/block/actor/NoteBlockActor.h"
 #include "mc/world/level/block/actor/BlockActor.h"
 #include "mc/world/level/ChunkPos.h"
+#include "mc/world/phys/AABB.h"
 #include <algorithm>
 #include <set>
 #include <tuple>
@@ -26,30 +27,21 @@ void NoteBlockManager::scanNearbyNoteBlocks(BlockSource& blockSource, const Bloc
     radius = std::clamp(radius, 1, 6);
     const int minY = std::max<int>(blockSource.getMinHeight(), playerPos.y - radius);
     const int maxY = std::min<int>(blockSource.getMaxHeight() - 1, playerPos.y + radius);
-    std::unordered_set<ChunkPos> loadedChunks;
+    if (minY > maxY) return;
 
-    for (int x = -radius; x <= radius; ++x) {
-        for (int y = minY; y <= maxY; ++y) {
-            for (int z = -radius; z <= radius; ++z) {
-                BlockPos pos(playerPos.x + x, y, playerPos.z + z);
-                const float dx = std::max({float(pos.x) - eyePos.x, 0.0f, eyePos.x - float(pos.x + 1)});
-                const float dy = std::max({float(pos.y) - eyePos.y, 0.0f, eyePos.y - float(pos.y + 1)});
-                const float dz = std::max({float(pos.z) - eyePos.z, 0.0f, eyePos.z - float(pos.z + 1)});
-                if (dx * dx + dy * dy + dz * dz > 25.0f) continue;
-
-                const ChunkPos chunk(pos);
-                if (!loadedChunks.contains(chunk)) {
-                    if (!blockSource.hasChunk(chunk, false)) continue;
-                    loadedChunks.insert(chunk);
-                }
-
-                if (isNoteBlockAt(blockSource, pos)) {
-                    auto info = getNoteBlockInfo(blockSource, pos);
-                    if (info) {
-                        mNoteBlocks.push_back(*info);
-                    }
-                }
-            }
+    // 直接按音符盒方块实体取候选，避免逐格 getBlock
+    const AABB area{Vec3{float(playerPos.x - radius), float(minY), float(playerPos.z - radius)},
+                    Vec3{float(playerPos.x + radius + 1), float(maxY + 1), float(playerPos.z + radius + 1)}};
+    for (const auto* actor : blockSource.fetchBlockEntities(BlockActorType::Music, area)) {
+        if (!actor) continue;
+        const BlockPos& pos = actor->getPosition();
+        if (pos.y < minY || pos.y > maxY) continue;
+        const float dx = std::max({float(pos.x) - eyePos.x, 0.0f, eyePos.x - float(pos.x + 1)});
+        const float dy = std::max({float(pos.y) - eyePos.y, 0.0f, eyePos.y - float(pos.y + 1)});
+        const float dz = std::max({float(pos.z) - eyePos.z, 0.0f, eyePos.z - float(pos.z + 1)});
+        if (dx * dx + dy * dy + dz * dz > 25.0f) continue;
+        if (auto info = getNoteBlockInfo(blockSource, pos)) {
+            mNoteBlocks.push_back(*info);
         }
     }
 

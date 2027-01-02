@@ -2,7 +2,6 @@
 
 #include "NoteBotPlayer.h"
 #include "ModDataTransfer.h"
-#include <chrono>
 #include <atomic>
 #include <memory>
 
@@ -17,6 +16,7 @@ public:
 
     void prepareFrame();
     void render();
+    void tick();
     void toggle();
     void setVisible(bool visible);
     bool isVisible() const { return mVisible.load(std::memory_order_acquire); }
@@ -33,9 +33,9 @@ private:
     std::atomic<bool> mCapturingKeyboard{false};
     NoteBotPlayer*  mPlayer  = nullptr;
     std::unique_ptr<meteor::NotebotUi> mMeteorUI;
-    bool            mConfigDirty = false;
+    std::atomic<bool>    mConfigDirty{false};
+    std::atomic<int64_t> mLastConfigEditNs{0};
     bool            mResetNowPlayingRequested = false;
-    std::chrono::steady_clock::time_point mLastConfigEdit{};
     ModDataTransfer mDataTransfer;
 
     void renderNowPlaying();
